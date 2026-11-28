@@ -854,41 +854,62 @@ def roof_hip(x0, x1, yh, eave_z, tx0, tx1, ty, tz, bands=5, kind='accent', curve
     return faces, lines
 
 
-def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.48, bands=3, kind='accent'):
-    """歇山：下半庑殿收到肩部，上半两坡夹山花（0.20 厚薄板）。"""
+def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.32, bands=3, kind='accent'):
+    """歇山：主坡（缺角梯形）+ 撒头 + 山花，三组面共用戗脊与山花底边，互不重叠。"""
     _prev = _PART[0]; part('屋面')
-    ys = yh * 0.48
-    shz = eave_z + (ridge_z - eave_z) * sh
-    faces, lines = roof_hip(x0, x1, yh, eave_z, rx0, rx1, ys, shz, bands=bands, kind=kind)
+    faces, lines = [], []
+    XG0, XG1 = rx0, rx1                     # 山花所在 x（= 正脊两端）
+    HS = eave_z + (ridge_z - eave_z) * sh   # 山花底边标高
+    BG = yh * (1.0 - sh)                    # 山花底边半宽
+    A0, A1 = x0, x1
+
+    # 主坡（前后各一片）：檐口→山花底→脊端→对侧脊端→对侧山花底→檐口
     for sgn in (-1, 1):
-        y0 = ys * sgn
-        faces.append(_F(((rx0, y0, shz), (rx1, y0, shz), (rx1, 0, ridge_z), (rx0, 0, ridge_z)),
-                        kind, alpha=_ral(0, sgn)))
-        nt = max(2, int((rx1 - rx0) / 0.36))
+        y = yh * sgn
+        yb = BG * sgn
+        main = [(A0, y, eave_z), (XG0, yb, HS), (XG0, 0.0, ridge_z),
+                (XG1, 0.0, ridge_z), (XG1, yb, HS), (A1, y, eave_z)]
+        faces.append(_F(main, kind, alpha=_ral(0, sgn)))
+        nt = max(3, int((A1 - A0) / 0.36))
         for j in range(1, nt):
-            xa = rx0 + (rx1 - rx0) * j / nt
-            lines.append((((xa, y0, shz + 0.004), (xa, 0, ridge_z)), ACCENT_SOFT, 0.5, None))
-    for gx2 in (rx0, rx1):
-        gA, gB = gx2 - 0.10, gx2 + 0.10
-        faces.append(_F(((gB, -ys, shz), (gB, ys, shz), (gB, 0, ridge_z)), 'mass', alpha=158))
-        faces.append(_F(((gA, -ys, shz), (gA, ys, shz), (gA, 0, ridge_z)), 'mass', alpha=96))
-        faces.append(_F(((gA, -ys, shz), (gB, -ys, shz), (gB, 0, ridge_z), (gA, 0, ridge_z)),
-                        'mass', alpha=120))
-        faces.append(_F(((gA, ys, shz), (gB, ys, shz), (gB, 0, ridge_z), (gA, 0, ridge_z)),
-                        'mass', alpha=120))
-        lines += brick_tri(gA - 0.01, ys, shz, ridge_z)
-        lines.append((((gB, -ys, shz), (gB, 0, ridge_z)), INK, 1.2, True))
-        lines.append((((gB, ys, shz), (gB, 0, ridge_z)), INK, 1.2, True))
-        lines.append((((gB, -ys, shz), (gB, ys, shz)), INK, 1.0, True))
-        # 博风板 + 悬鱼
-        t = 0.20
-        faces.append(_F(((gA, -ys, shz), (gB, -ys, shz), (gB, 0, ridge_z), (gA, 0, ridge_z)),
-                        'body', alpha=210))
-        lines.append((((gA, -ys, shz), (gA, 0, ridge_z)), ACCENT_DEEP, 2.6, True))
-        lines.append((((gA, ys, shz), (gA, 0, ridge_z)), ACCENT_DEEP, 2.6, True))
-        faces.append(_F(((gA - 0.02, -0.16, shz + 0.42), (gA - 0.02, 0.16, shz + 0.42),
-                         (gA - 0.02, 0.0, shz + 0.10)), 'mass', alpha=210))
-    lines.append((((rx0, 0, ridge_z), (rx1, 0, ridge_z)), INK, 1.5, True))
+            t = j / nt
+            xa = A0 + (A1 - A0) * t
+            # 檐口到脊的瓦垄：在山花底边处收
+            if xa < XG1:
+                lines.append((((xa, y, eave_z + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+            if xa > XG0:
+                lines.append((((xa, y, eave_z + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+
+    # 撒头（两端）：檐口一边 → 山花底边反向
+    for sgn in (-1, 1):
+        xe = A1 if sgn > 0 else A0
+        xi = XG1 if sgn > 0 else XG0
+        q = [(xe, -yh, eave_z), (xe, yh, eave_z), (xi, BG, HS), (xi, -BG, HS)]
+        faces.append(_F(q, kind, alpha=_ral(0, sgn)))
+        for i in range(1, 7):
+            t = i / 7.0
+            y0 = -yh + 2 * yh * t
+            lines.append((((xe, y0, eave_z + 0.012), (xi, y0 * BG / yh, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+        # 戗脊 + 檐口封边
+        lines.append((((xe, -yh, eave_z), (xi, -BG, HS)), ACCENT_DEEP, 1.7, True))
+        lines.append((((xe, yh, eave_z), (xi, BG, HS)), ACCENT_DEEP, 1.7, True))
+        lines.append((((xe, -yh, eave_z), (xe, yh, eave_z)), ACCENT_DEEP, 2.0, True))
+
+    # 山花 + 博风板 + 悬鱼
+    for gx in (XG0, XG1):
+        sgn = 1 if gx > 0 else -1
+        gA, gB = gx - 0.09 * sgn, gx + 0.09 * sgn
+        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=190, fill=(232, 224, 206)))
+        lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
+        faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
+                        'body', alpha=215))
+        lines.append((((gA, -BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
+        lines.append((((gA, BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
+        lines.append((((gx, -BG, HS), (gx, BG, HS)), INK, 1.7, True))
+        faces.append(_F(((gA - 0.02 * sgn, -0.16, HS + 0.42), (gA - 0.02 * sgn, 0.16, HS + 0.42),
+                         (gA - 0.02 * sgn, 0.0, HS + 0.10)), 'mass', alpha=215))
+
+    lines.append((((XG0, 0.0, ridge_z), (XG1, 0.0, ridge_z)), INK, 2.0, True))
     return faces, lines
 
 
