@@ -260,6 +260,7 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 │   └── analyze_photo.py      # 照片测量（只量尺，不下结论）
 ├── references/
 │   ├── cover-style.md        # 「拆开」封面规范（版式/色值/取景/自检清单）
+│   ├── series-plan.md        # 「拆开一座古建」系列规划（选谁/先做谁/节奏）
 │   ├── lessons.md            # 踩坑清单（24 条，按返工次数排序）+ 交付前自检
 │   ├── schema.md             # job.json 字段
 │   ├── style.md              # 颜色 / 线重 / 字号 / 版式
