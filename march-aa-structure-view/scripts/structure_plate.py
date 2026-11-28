@@ -612,7 +612,9 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin'):
     _prev = _PART[0]; part('斗拱')
     if style == 'xiegong':                 # 斜拱：45° 斜出的两跳
         import math as _m
-        base = [(p[0], p[1], z0) for p in pts]
+        out = []
+        cx = sum(q[0] for q in pts) / float(len(pts))
+        cy = sum(q[1] for q in pts) / float(len(pts))
         out += prism(cx, cy, 0.26, z0, z0 + 0.20, n=8, kind=kind)
         for k in range(2):
             zz = z0 + 0.24 + k * 0.26
@@ -854,7 +856,7 @@ def roof_hip(x0, x1, yh, eave_z, tx0, tx1, ty, tz, bands=5, kind='accent', curve
     return faces, lines
 
 
-def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='accent'):
+def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='accent', lift=0.0):
     """歇山：主坡（缺角梯形）+ 撒头 + 山花，三组面共用戗脊与山花底边，互不重叠。"""
     _prev = _PART[0]; part('屋面')
     faces, lines = [], []
@@ -863,12 +865,21 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
     BG = yh * (1.0 - sh)                    # 山花底边半宽
     A0, A1 = x0, x1
 
+    # 翼角起翘：只在四角抬起（t=1 于角点），坡面其余部分不动
+    _AX = max(abs(A0), abs(A1), 1e-6)
+    _AY = max(abs(yh), 1e-6)
+    def _ez(x, y):
+        if not lift:
+            return eave_z
+        t = min(1.0, (abs(x) / _AX) * (abs(y) / _AY))
+        return eave_z + lift * (t ** 1.7)
+
     # 主坡（前后各一片）：檐口→山花底→脊端→对侧脊端→对侧山花底→檐口
     for sgn in (-1, 1):
         y = yh * sgn
         yb = BG * sgn
-        main = [(A0, y, eave_z), (XG0, yb, HS), (XG0, 0.0, ridge_z),
-                (XG1, 0.0, ridge_z), (XG1, yb, HS), (A1, y, eave_z)]
+        main = [(A0, y, _ez(A0, y)), (XG0, yb, HS), (XG0, 0.0, ridge_z),
+                (XG1, 0.0, ridge_z), (XG1, yb, HS), (A1, y, _ez(A1, y))]
         faces.append(_F(main, kind, alpha=_ral(0, sgn)))
         nt = max(3, int((A1 - A0) / 0.36))
         for j in range(1, nt):
@@ -876,30 +887,30 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
             xa = A0 + (A1 - A0) * t
             # 檐口到脊的瓦垄：在山花底边处收
             if xa < XG1:
-                lines.append((((xa, y, eave_z + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+                lines.append((((xa, y, _ez(xa, y) + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
             if xa > XG0:
-                lines.append((((xa, y, eave_z + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+                lines.append((((xa, y, _ez(xa, y) + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
 
     # 撒头（两端）：檐口一边 → 山花底边反向
     for sgn in (-1, 1):
         xe = A1 if sgn > 0 else A0
         xi = XG1 if sgn > 0 else XG0
-        q = [(xe, -yh, eave_z), (xe, yh, eave_z), (xi, BG, HS), (xi, -BG, HS)]
+        q = [(xe, -yh, _ez(xe, -yh)), (xe, yh, _ez(xe, yh)), (xi, BG, HS), (xi, -BG, HS)]
         faces.append(_F(q, kind, alpha=_ral(0, sgn)))
         for i in range(1, 7):
             t = i / 7.0
             y0 = -yh + 2 * yh * t
-            lines.append((((xe, y0, eave_z + 0.012), (xi, y0 * BG / yh, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+            lines.append((((xe, y0, _ez(xe, y0) + 0.012), (xi, y0 * BG / yh, HS + 0.012)), ACCENT_SOFT, 0.5, None))
         # 戗脊 + 檐口封边
-        lines.append((((xe, -yh, eave_z), (xi, -BG, HS)), ACCENT_DEEP, 1.7, True))
-        lines.append((((xe, yh, eave_z), (xi, BG, HS)), ACCENT_DEEP, 1.7, True))
-        lines.append((((xe, -yh, eave_z), (xe, yh, eave_z)), ACCENT_DEEP, 2.0, True))
+        lines.append((((xe, -yh, _ez(xe, -yh)), (xi, -BG, HS)), ACCENT_DEEP, 1.7, True))
+        lines.append((((xe, yh, _ez(xe, yh)), (xi, BG, HS)), ACCENT_DEEP, 1.7, True))
+        lines.append((((xe, -yh, _ez(xe, -yh)), (xe, yh, _ez(xe, yh))), ACCENT_DEEP, 2.0, True))
 
-    # 山花 + 博风板 + 悬鱼
-    for gx in (XG0, XG1):
+    # 山花 + 博风板 + 悬鱼：近端实一点，远端极淡（闭合屋面但不当红块）
+    for gx in (XG1,):
         sgn = 1 if gx > 0 else -1
         gA, gB = gx - 0.09 * sgn, gx + 0.09 * sgn
-        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=228, fill=(186, 108, 96)))
+        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=170, fill=(214, 168, 158)))
         lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
         faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
                         'body', alpha=215))
@@ -1781,7 +1792,7 @@ def build_dian(p):
     xs = [-hw + 2 * hw * i / bays for i in range(bays + 1)]
     f, ln, cal = [], [], []
     ph = float(p.get('plat_h', 0.55))
-    _po = float(p.get('plat_out', 0.75))
+    _po = float(p.get('plat_out', 1.55))
     if pb == 'xumizuo':
         b = ph / 5.0
         f += box(-(hw + _po), -(hd + _po), 0.0, hw + _po, hd + _po, b, 'mass')
@@ -1790,8 +1801,15 @@ def build_dian(p):
         f += box(-(hw + _po) + 0.12, -(hd + _po) + 0.12, b * 3, hw + _po - 0.12, hd + _po - 0.12, b * 4, 'mass')
         f += box(-(hw + _po), -(hd + _po), b * 4, hw + _po, hd + _po, ph, 'mass')
     else:
-        f += platform(0, 0, hw + _po, hd + _po, ph, 5, step_style=ss)
+        f += platform(0, 0, hw + _po, hd + _po, ph, 0, step_style=ss)
     ln += brick_box_sides(-hw - _po, -hd - _po, hw + _po, hd + _po, 0.0, ph)
+    # 前月台：殿身坐在一个更大的台面上，前面还留出一段平台，再落踏步
+    _my = float(p.get('yuetai', 2.6))
+    if _my > 0:
+        _mh = ph * 0.52
+        _mw = hw + _po * 0.55
+        f += platform(0, hd + _po + _my / 2.0, _mw, _my / 2.0, _mh, 4, step_style=ss)
+        ln += brick_box_sides(-_mw, hd + _po, _mw, hd + _po + _my, 0.0, _mh)
     cal.append({'at': (hw + 0.9, -1.0, ph * 0.6), 'label': '台基踏跺'})
     cal.append({'at': (xs[1], hd, ph + 0.14), 'label': '柱础（' + BASE_NAME.get(cb, '覆盆式') + '）', 'lead': True})
 
@@ -1805,6 +1823,11 @@ def build_dian(p):
     for y in (-hd, hd):
         f += column(-hw, y, ph, zt, 0.16, base_type=cb, shaft=sh)
         f += column(hw, y, ph, zt, 0.16, base_type=cb, shaft=sh)
+    # 山面（短边）进深方向的中间柱：进深 n 架就有 n-1 根中柱
+    for i in range(1, dbays):
+        yy = -hd + 2.0 * hd * i / dbays
+        f += column(-hw, yy, ph, zt, 0.15, base_type=cb, shaft=sh)
+        f += column(hw, yy, ph, zt, 0.15, base_type=cb, shaft=sh)
     _eh = float(p.get('efang_h', 0.32))
     f += efang_set(ring, zt, _eh, ab)
     wf, wl = wall_ring(ring, ph, zt, sill=0.52, step=0.30)
@@ -1902,16 +1925,18 @@ def build_dian(p):
                 ln.append(([(x, y, cz + 0.06 * k) for x, y in pts], INK3, 0.7, None))
             cal.append({'at': (0, 0, cz + 0.30), 'label': '藻井'})
     if br:
-        _ox = hw + _po + 0.30
-        _oy = hd + _po + 0.30
-        f += beam_ring([(-_ox, -_oy), (_ox, -_oy), (_ox, _oy), (-_ox, _oy)],
-                       z1 - 0.34, z1 - 0.18, 0.11)
-        mid = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
-        bpts = ([(x, -hd) for x in xs] + [(x, hd) for x in xs]
-                + [(x, -hd) for x in mid] + [(x, hd) for x in mid]
-                + [(-hw, 0), (hw, 0)])
         bh = float(p.get('bracket_h', 0.42)) * colh      # 唐式斗拱：柱高的 3-4 成
+        # 柱头铺作（每根檐柱一朵）；唐辽多"不施补间铺作"，要补间才加
+        bpts = [(x, -hd) for x in xs] + [(x, hd) for x in xs]
+        if bool(p.get('bujian', False)):
+            mid = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
+            bpts += [(x, -hd) for x in mid] + [(x, hd) for x in mid]
         f += bracket_set(bpts, z1, z1 + bh, proj=float(p.get('bracket_proj', 0.55)))
+        # 转角铺作：角上一个更大的斗 + 45° 斜出两跳，和柱头铺作区分开
+        for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
+            f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.06,
+                             proj=float(p.get('bracket_proj', 0.55)) * 1.15)
+            f += bracket_set([(cx0, cy0)], z1 + bh * 0.10, z1 + bh * 1.10, style='xiegong')
         cal.append({'at': (bay * 0.5, -hd, z1 + bh * 0.5), 'label': '斗拱（' + BRACKET_NAME.get(bk, '计心造') + '）'})
         z1 += bh
 
@@ -1971,7 +1996,8 @@ def build_dian(p):
     else:
         ridge = z1 + ey * float(p.get('pitch', 0.56))
         _ss = float(p.get('shoushan', 1.75))
-        rf, rl = roof_xieshan(-hw - 0.55, hw + 0.55, ey, z1, -hw + _ss, hw - _ss, ridge, bands=3)
+        rf, rl = roof_xieshan(-hw - 0.55, hw + 0.55, ey, z1, -hw + _ss, hw - _ss, ridge, bands=3,
+                              lift=float(p.get('eave_lift', 0.55)) * ph)
         f += rf
         ln += rl
         f += ridge_box(-hw + _ss, hw - _ss, ridge, float(p.get('ridge_h', 0.26)), orn=ro if p.get('chiwen', True) else 'none')
@@ -2002,7 +2028,7 @@ def build_dian(p):
             f += beam_ring([(xs[0], -hd * 0.55), (xs[-1], -hd * 0.55)], zz, zz + 0.13, 0.10)
             f += beam_ring([(xs[0], hd * 0.55), (xs[-1], hd * 0.55)], zz, zz + 0.13, 0.10)
     else:
-        f += truss_frame(xs, hd * 0.90, z1 - 1.05, rr, bw=0.15, apex_of=_apex)
+        f += truss_frame(xs, hd * 0.92, z1, rr, bw=0.15, apex_of=_apex)
     cal.append({'at': (xs[1] + (xs[2]-xs[1])*0.5, -hd * 0.42, z1 - 1.35), 'label': '梁架'})
 
     chain = [(0, 0, rr + 0.38), (0, 0, z1), (0, 0, zt + 0.16), (0, 0, 2.2), (0, 0, 0.55), (0, 0, 0.0)]

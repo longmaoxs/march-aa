@@ -29,7 +29,11 @@
       "window": "zhiling",
       "platform_base": "plain",
       "railing": "none"
-    }
+    },
+    "plat_out": 1.55,
+    "yuetai": 2.6,
+    "eave_lift": 0.85,
+    "bujian": false
   },
   "view": "axo",
   "z_ratio": 0.82,
