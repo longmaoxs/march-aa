@@ -196,6 +196,7 @@ def _norm(a, b, c):
 ROOF_ALPHA = 1.0        # 屋面整体透明度系数（第三张图剖看时调低，让梁架透出来）
 ROOF_LINES = True       # 是否画瓦垄/椽条细线（剖看图里关掉，玻璃罩才干净）
 HALO = ()               # 需要白描边的 part 名（压在玻璃罩下的梁架/檩椽）
+HIDDEN_LINES = 1        # 0 = 被遮挡的线段整段不画（大玻璃屋面下更干净）
 
 
 def _shade(n):
@@ -1302,7 +1303,7 @@ def _draw_seg(cv, seg, ax, buf, sc, col, w, key):
             if _halo:                       # 垫一道纸色：线在玻璃罩下也立得住
                 cv.line(p2, PAPER, w + 2.4)
             cv.line(p2, col, w)
-        else:
+        elif HIDDEN_LINES:
             cv.dash(p2, INK4, max(0.6, w * 0.85), 3.4, 3.2, 128)
 
 
@@ -2032,7 +2033,8 @@ def build_dian(p):
         if bool(p.get('bujian', False)):
             mid = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
             bpts += [(x, -hd) for x in mid] + [(x, hd) for x in mid]
-        if str(p.get('bracket_draw', 'block')) == 'line':
+        _bd = str(p.get('bracket_draw', 'block'))
+        if _bd == 'line':
             # 方案 A：线描斗栱带
             ln += bracket_lines(bpts, z1, z1 + bh, proj=_proj, mode='zt')
             for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
@@ -2041,6 +2043,11 @@ def build_dian(p):
             f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt')
             for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
                 f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
+            # 撩檐枋：斗栱跳头之上的通长圆木，把整排串起来、也托住檐口
+            _pr = _proj * 0.95
+            f += beam_ring([(-hw - _pr, -hd - _pr), (hw + _pr, -hd - _pr),
+                            (hw + _pr, hd + _pr), (-hw - _pr, hd + _pr)],
+                           z1 + bh, z1 + bh + 0.20, 0.13)
         cal.append({'at': (bay * 0.5, -hd, z1 + bh * 0.5), 'label': '斗拱（' + BRACKET_NAME.get(bk, '计心造') + '）'})
         z1 += bh
 
