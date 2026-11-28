@@ -607,66 +607,89 @@ def _band_half(x, y, tx, ty, pts):
     return max(0.44, min(2.4, min(d) * 0.50))
 
 
-def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin'):
-    """斗拱。style: jixin(计心造,每跳加横栱) | touxin(偷心造,只出华栱) | yidou3sheng(一斗三升)"""
+def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt'):
+    """斗拱。
+
+    mode='zt' 柱头铺作：只朝檐外一个方向出跳，出跳短、体量小（唐辽一朵很紧凑）
+    mode='zj' 转角铺作：角柱上，正面/山面双向 + 45° 角华栱，平面像一朵十字花
+    style: jixin(计心造) | touxin(偷心造) | yidou3sheng(一斗三升) | xiegong
+    """
     _prev = _PART[0]; part('斗拱')
+    h = z1 - z0
+    cx = sum(q[0] for q in pts) / float(len(pts))
+    cy = sum(q[1] for q in pts) / float(len(pts))
+
     if style == 'xiegong':                 # 斜拱：45° 斜出的两跳
         import math as _m
         out = []
-        cx = sum(q[0] for q in pts) / float(len(pts))
-        cy = sum(q[1] for q in pts) / float(len(pts))
-        out += prism(cx, cy, 0.26, z0, z0 + 0.20, n=8, kind=kind)
+        out += prism(cx, cy, 0.22, z0, z0 + h * 0.30, n=8, kind=kind)
         for k in range(2):
-            zz = z0 + 0.24 + k * 0.26
-            ln2 = 0.42 - k * 0.08
-            for s in (-1.0, 1.0):
-                dx, dy = _m.cos(_m.pi / 4) * s * ln2, _m.sin(_m.pi / 4) * s * ln2
-                out += box(cx + dx - 0.07, cy + dy - 0.07, zz, cx + dx + 0.07, cy + dy + 0.07, zz + 0.10, kind)
+            zz = z0 + h * (0.36 + k * 0.30)
+            ln2 = proj * (0.55 - k * 0.12)
+            for sg in (-1.0, 1.0):
+                dx, dy = _m.cos(_m.pi / 4) * sg * ln2, _m.sin(_m.pi / 4) * sg * ln2
+                out += box(cx + dx - 0.06, cy + dy - 0.06, zz,
+                           cx + dx + 0.06, cy + dy + 0.06, zz + h * 0.11, kind)
         return out
+
     if style == 'yidou3sheng':
         out = []
-        h = z1 - z0
-        cx = sum(p[0] for p in pts) / float(len(pts))
-        cy = sum(p[1] for p in pts) / float(len(pts))
         for (x, y) in pts:
-            out += box(x - 0.17, y - 0.17, z0, x + 0.17, y + 0.17, z0 + h * 0.62, kind)
+            out += box(x - 0.15, y - 0.15, z0, x + 0.15, y + 0.15, z0 + h * 0.55, kind)
             vx, vy = x - cx, y - cy
             L = math.hypot(vx, vy) or 1.0
             vx, vy = vx / L, vy / L
             tx, ty = -vy, vx
-            for d in (-0.34, 0.0, 0.34):
-                out += _plank(x + tx * d, y + ty * d, tx, ty, 0.26, 0.13,
-                              z0 + h * 0.62, z0 + h * 0.95, kind)
+            for d in (-0.30, 0.0, 0.30):
+                out += _plank(x + tx * d, y + ty * d, tx, ty, 0.24, 0.10,
+                              z0 + h * 0.55, z0 + h * 0.92, kind)
         return out
+
     out = []
-    h = (z1 - z0)
-    dz = h / 4.6
-    cx = sum(p[0] for p in pts) / float(len(pts))
-    cy = sum(p[1] for p in pts) / float(len(pts))
+    if mode == 'zj':
+        # ── 转角铺作：三个方向各出两跳，中心斗更大，整体只占角上一小块
+        out += box(cx - 0.21, cy - 0.21, z0, cx + 0.21, cy + 0.21, z0 + h * 0.34, kind)
+        dirs = [(1.0, 0.0), (0.0, 1.0), (0.7071, 0.7071)]
+        # 方向按角点朝外：把每根轴翻到远离形心的那一边
+        sgx = 1.0 if cx >= 0 else -1.0
+        sgy = 1.0 if cy >= 0 else -1.0
+        dirs = [(sgx, 0.0), (0.0, sgy), (sgx * 0.7071, sgy * 0.7071)]
+        for (dx, dy) in dirs:
+            for i in range(2):
+                reach = proj * (0.42 + 0.34 * i)
+                zz = z0 + h * (0.34 + i * 0.30)
+                out += _plank(cx + dx * reach * 0.5, cy + dy * reach * 0.5,
+                              dx, dy, reach * 0.95, h * 0.24, zz, zz + h * 0.24, kind)
+                out += box(cx + dx * reach - 0.10, cy + dy * reach - 0.10, zz + h * 0.24,
+                           cx + dx * reach + 0.10, cy + dy * reach + 0.10, zz + h * 0.40, kind)
+        _PART[0] = _prev
+        return out
+
+    # ── 柱头铺作：单向出跳，紧凑
     for (x, y) in pts:
         vx, vy = x - cx, y - cy
         L = math.hypot(vx, vy) or 1.0
         vx, vy = vx / L, vy / L
         tx, ty = -vy, vx
-        # 横栱方向吸附到主坐标轴：檐线是直的一排，切向若按「指向形心」算会带斜，
-        # 长横栱就会斜着穿过去。
         if abs(tx) >= abs(ty):
             tx, ty = (1.0 if tx >= 0 else -1.0), 0.0
         else:
             tx, ty = 0.0, (1.0 if ty >= 0 else -1.0)
-        out += box(x - 0.16, y - 0.16, z0, x + 0.16, y + 0.16, z0 + dz * 1.4, kind)
-        for i in range(3):
-            zz = z0 + dz * (1.4 + i * 1.0)
-            reach = proj * (0.42 + 0.29 * i)
+        out += box(x - 0.16, y - 0.16, z0, x + 0.16, y + 0.16, z0 + h * 0.32, kind)
+        njump = 2 if style == 'jixin' else 2
+        for i in range(njump):
+            reach = proj * (0.50 + 0.32 * i)          # 出跳：第一跳 0.40proj，第二跳 0.70proj
+            zz = z0 + h * (0.32 + i * 0.30)
             out += _plank(x + vx * reach * 0.45, y + vy * reach * 0.45, vx, vy,
-                          reach * 1.1, 0.17, zz, zz + dz * 0.55, kind)
-            if style != 'touxin':          # 计心造才有跳头横栱
-                # _plank 的 length 是全长；_band_half 给的是半跨，这里乘 2 让相邻横栱相接
-                out += _plank(x, y, tx, ty, 2.0 * _band_half(x, y, tx, ty, pts) * 0.98, 0.15,
-                              zz, zz + dz * 0.5, kind)
+                          reach * 0.95, h * 0.22, zz, zz + h * 0.22, kind)
+            out += box(x + vx * reach - 0.09, y + vy * reach - 0.09, zz + h * 0.22,
+                       x + vx * reach + 0.09, y + vy * reach + 0.09, zz + h * 0.36, kind)
+        if style != 'touxin':                        # 跳头横栱：只在最外一跳，短
+            zz = z0 + h * 0.92
+            out += _plank(x + vx * proj * 0.70, y + vy * proj * 0.70, tx, ty,
+                          0.62, h * 0.16, zz, zz + h * 0.16, kind)
     _PART[0] = _prev
     return out
-
 
 BASE_NAME = {'plain': '素平', 'fupen': '覆盆式', 'lianban': '宝装莲瓣', 'drum': '鼓镜', 'xumizuo': '须弥座'}
 BRACKET_NAME = {'jixin': '三跳计心造', 'touxin': '偷心造', 'yidou3sheng': '一斗三升',
@@ -891,8 +914,8 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
             if xa > XG0:
                 lines.append((((xa, y, _ez(xa, y) + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
 
-    # 撒头：只画近端一片（远端被主坡挡住，画了会和主坡叠成深红斑）
-    for sgn in (1,):
+    # 撒头：两端都画，远端压淡（否则屋面左端会缺口）
+    for sgn in (-1, 1):
         xe = A1 if sgn > 0 else A0
         xi = XG1 if sgn > 0 else XG0
         q = [(xe, -yh, _ez(xe, -yh)), (xe, yh, _ez(xe, yh)), (xi, BG, HS), (xi, -BG, HS)]
@@ -904,13 +927,17 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
         # 戗脊 + 檐口封边
         lines.append((((xe, -yh, _ez(xe, -yh)), (xi, -BG, HS)), ACCENT_DEEP, 1.7, True))
         lines.append((((xe, yh, _ez(xe, yh)), (xi, BG, HS)), ACCENT_DEEP, 1.7, True))
-        lines.append((((xe, -yh, _ez(xe, -yh)), (xe, yh, _ez(xe, yh))), ACCENT_DEEP, 2.0, True))
+        _ep = [(xe, -yh + 2.0 * yh * k / 8.0) for k in range(9)]
+        for k in range(8):
+            _a, _b = _ep[k], _ep[k + 1]
+            lines.append((((_a[0], _a[1], _ez(*_a)), (_b[0], _b[1], _ez(*_b))), ACCENT_DEEP, 2.0, True))
 
-    # 山花 + 博风板 + 悬鱼：近端实一点，远端极淡（闭合屋面但不当红块）
-    for gx in (XG1,):
+    # 山花 + 博风板 + 悬鱼：近端正常，远端极淡（只闭合屋面）
+    for gx in (XG1, XG0):
         sgn = 1 if gx > 0 else -1
         gA, gB = gx - 0.09 * sgn, gx + 0.09 * sgn
-        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=170, fill=(214, 168, 158)))
+        _ga = 170 if gx == XG1 else 42
+        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=_ga, fill=(214, 168, 158)))
         lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
         faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
                         'body', alpha=215))
@@ -1801,15 +1828,10 @@ def build_dian(p):
         f += box(-(hw + _po) + 0.12, -(hd + _po) + 0.12, b * 3, hw + _po - 0.12, hd + _po - 0.12, b * 4, 'mass')
         f += box(-(hw + _po), -(hd + _po), b * 4, hw + _po, hd + _po, ph, 'mass')
     else:
-        f += platform(0, 0, hw + _po, hd + _po, ph, 0, step_style=ss)
+        f += platform(0, 0, hw + _po, hd + _po, ph, 5, step_style=ss)
     ln += brick_box_sides(-hw - _po, -hd - _po, hw + _po, hd + _po, 0.0, ph)
     # 前月台：殿身坐在一个更大的台面上，前面还留出一段平台，再落踏步
-    _my = float(p.get('yuetai', 2.6))
-    if _my > 0:
-        _mh = ph * 0.52
-        _mw = hw + _po * 0.55
-        f += platform(0, hd + _po + _my / 2.0, _mw, _my / 2.0, _mh, 4, step_style=ss)
-        ln += brick_box_sides(-_mw, hd + _po, _mw, hd + _po + _my, 0.0, _mh)
+    # 台阶直接落在主台基上（南禅寺照片里就是一整片台面，没有第二级月台）
     cal.append({'at': (hw + 0.9, -1.0, ph * 0.6), 'label': '台基踏跺'})
     cal.append({'at': (xs[1], hd, ph + 0.14), 'label': '柱础（' + BASE_NAME.get(cb, '覆盆式') + '）', 'lead': True})
 
@@ -1926,17 +1948,18 @@ def build_dian(p):
             cal.append({'at': (0, 0, cz + 0.30), 'label': '藻井'})
     if br:
         bh = float(p.get('bracket_h', 0.42)) * colh      # 唐式斗拱：柱高的 3-4 成
-        # 柱头铺作（每根檐柱一朵）；唐辽多"不施补间铺作"，要补间才加
+        _proj = float(p.get('bracket_proj', 0.42))
+        # 柱头铺作：长边每根檐柱一朵 + 山面每根柱一朵（含刚补的中柱）
         bpts = [(x, -hd) for x in xs] + [(x, hd) for x in xs]
+        bpts += [(hw, -hd + 2.0 * hd * i / dbays) for i in range(1, dbays)]
+        bpts += [(-hw, -hd + 2.0 * hd * i / dbays) for i in range(1, dbays)]
         if bool(p.get('bujian', False)):
             mid = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
             bpts += [(x, -hd) for x in mid] + [(x, hd) for x in mid]
-        f += bracket_set(bpts, z1, z1 + bh, proj=float(p.get('bracket_proj', 0.55)))
-        # 转角铺作：角上一个更大的斗 + 45° 斜出两跳，和柱头铺作区分开
+        f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt')
+        # 转角铺作：角上一朵，平面成十字（正面/山面 + 45°），与柱头铺作明显不同
         for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
-            f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.06,
-                             proj=float(p.get('bracket_proj', 0.55)) * 1.15)
-            f += bracket_set([(cx0, cy0)], z1 + bh * 0.10, z1 + bh * 1.10, style='xiegong')
+            f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
         cal.append({'at': (bay * 0.5, -hd, z1 + bh * 0.5), 'label': '斗拱（' + BRACKET_NAME.get(bk, '计心造') + '）'})
         z1 += bh
 

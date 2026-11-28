@@ -17,7 +17,7 @@
     "brackets": true,
     "col_h": 3.9,
     "bracket_h": 0.46,
-    "eave_out": 0.13,
+    "eave_out": 0.34,
     "plat_h": 1.1,
     "components": {
       "column_base": "lianban",
@@ -31,8 +31,7 @@
       "railing": "none"
     },
     "plat_out": 1.55,
-    "yuetai": 2.6,
-    "eave_lift": 0.85,
+    "eave_lift": 1.35,
     "bujian": false
   },
   "view": "axo",
