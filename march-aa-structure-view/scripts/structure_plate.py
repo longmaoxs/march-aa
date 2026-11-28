@@ -692,6 +692,81 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt'):
     _PART[0] = _prev
     return out
 
+def bracket_lines(pts, z0, z1, proj=0.42, mode='zt', kind='body'):
+    """线描斗栱（方案 A）：只画骨架线，不画体块。
+
+    每朵 = 坐斗方 + 出跳双线 + 跳头小斗；同类斗栱的跳头再用一条通长「撩檐枋」串起来。
+    mode='zt' 柱头铺作：单向出跳
+    mode='zj' 转角铺作：正面 / 山面 / 45° 三个方向
+    """
+    out = []
+    h = z1 - z0
+    cx = sum(q[0] for q in pts) / float(len(pts))
+    cy = sum(q[1] for q in pts) / float(len(pts))
+    tips = []
+
+    def _sq(x, y, r, z):
+        return [(x - r, y - r, z), (x + r, y - r, z), (x + r, y + r, z), (x - r, y + r, z)]
+
+    def _add(ptlist, col=INK, w=0.7):
+        # 渲染器只吃两点的线段，多点拆开
+        for i in range(len(ptlist) - 1):
+            out.append(([ptlist[i], ptlist[i + 1]], col, w, None))
+        if len(ptlist) > 2:
+            out.append(([ptlist[-1], ptlist[0]], col, w, None))
+
+    for (x, y) in pts:
+        vx, vy = x - cx, y - cy
+        L = math.hypot(vx, vy) or 1.0
+        vx, vy = vx / L, vy / L
+        if abs(vx) >= abs(vy):
+            vx, vy = (1.0 if vx >= 0 else -1.0), 0.0
+        else:
+            vx, vy = 0.0, (1.0 if vy >= 0 else -1.0)
+        tx, ty = -vy, vx
+        r = 0.20 if mode == 'zt' else 0.26
+        # 坐斗：底方 + 顶方 + 四竖
+        _add(_sq(x, y, r, z0)); _add(_sq(x, y, r, z0 + h * 0.30))
+        for k in range(4):
+            a = _sq(x, y, r, z0)[k]; b = _sq(x, y, r, z0 + h * 0.30)[k]
+            _add([a, b], INK, 0.6)
+        dirs = [(vx, vy)]
+        if mode == 'zj':
+            sgx = 1.0 if x >= 0 else -1.0
+            sgy = 1.0 if y >= 0 else -1.0
+            dirs = [(sgx, 0.0), (0.0, sgy), (sgx * 0.7071, sgy * 0.7071)]
+        for (dx, dy) in dirs:
+            ex, ey2 = dx, dy
+            reach = proj * (0.62 if mode == 'zt' else 0.55)
+            zz = z0 + h * 0.34
+            # 出跳：双线（一跳）
+            for sg in (-1.0, 1.0):
+                ox, oy = -dy * 0.075 * sg, dx * 0.075 * sg
+                _add([(x + ox, y + oy, zz), (x + ex * reach + ox, y + ey2 * reach + oy, zz)], INK, 0.75)
+            # 跳头小斗
+            _add(_sq(x + ex * reach, y + ey2 * reach, 0.11, zz))
+            _add(_sq(x + ex * reach, y + ey2 * reach, 0.11, zz + h * 0.16))
+            tips.append((x + ex * reach, y + ey2 * reach, zz + h * 0.16))
+        # 横栱：斗口上一道短线
+        _add([(x + tx * 0.34, y + ty * 0.34, z0 + h * 0.56),
+              (x - tx * 0.34, y - ty * 0.34, z0 + h * 0.56)], INK, 0.7)
+
+    # 撩檐枋：把同一排（同 hd 或同 hw 且同高度）的跳头串起来
+    if tips:
+        for axis, idx in ((0, 1), (1, 0)):
+            groups = {}
+            for t in tips:
+                key = round(t[idx], 1)
+                groups.setdefault(key, []).append(t)
+            for key, ts in groups.items():
+                if len(ts) < 2:
+                    continue
+                ts.sort(key=lambda q: q[axis])
+                for i in range(len(ts) - 1):
+                    _add([ts[i], ts[i + 1]], ACCENT, 1.0)
+    return out
+
+
 BASE_NAME = {'plain': '素平', 'fupen': '覆盆式', 'lianban': '宝装莲瓣', 'drum': '鼓镜', 'xumizuo': '须弥座'}
 BRACKET_NAME = {'jixin': '三跳计心造', 'touxin': '偷心造', 'yidou3sheng': '一斗三升',
                 'xiegong': '斜拱'}
@@ -1957,10 +2032,15 @@ def build_dian(p):
         if bool(p.get('bujian', False)):
             mid = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
             bpts += [(x, -hd) for x in mid] + [(x, hd) for x in mid]
-        f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt')
-        # 转角铺作：角上一朵，平面成十字（正面/山面 + 45°），与柱头铺作明显不同
-        for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
-            f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
+        if str(p.get('bracket_draw', 'block')) == 'line':
+            # 方案 A：线描斗栱带
+            ln += bracket_lines(bpts, z1, z1 + bh, proj=_proj, mode='zt')
+            for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
+                ln += bracket_lines([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
+        else:
+            f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt')
+            for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
+                f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
         cal.append({'at': (bay * 0.5, -hd, z1 + bh * 0.5), 'label': '斗拱（' + BRACKET_NAME.get(bk, '计心造') + '）'})
         z1 += bh
 
@@ -2020,7 +2100,8 @@ def build_dian(p):
     else:
         ridge = z1 + ey * float(p.get('pitch', 0.56))
         _ss = float(p.get('shoushan', 1.75))
-        rf, rl = roof_xieshan(-hw - 0.55, hw + 0.55, ey, z1, -hw + _ss, hw - _ss, ridge, bands=3,
+        _ex = float(p.get('eave_out_x', 0.55)) * bays * bay
+        rf, rl = roof_xieshan(-hw - _ex, hw + _ex, ey, z1, -hw + _ss, hw - _ss, ridge, bands=3,
                               lift=float(p.get('eave_lift', 0.55)) * ph)
         f += rf
         ln += rl
@@ -2052,7 +2133,7 @@ def build_dian(p):
             f += beam_ring([(xs[0], -hd * 0.55), (xs[-1], -hd * 0.55)], zz, zz + 0.13, 0.10)
             f += beam_ring([(xs[0], hd * 0.55), (xs[-1], hd * 0.55)], zz, zz + 0.13, 0.10)
     else:
-        f += truss_frame(xs, hd * 0.92, z1, rr, bw=0.15, apex_of=_apex)
+        f += truss_frame(xs, hd, z1, rr, bw=0.15, apex_of=_apex)
     cal.append({'at': (xs[1] + (xs[2]-xs[1])*0.5, -hd * 0.42, z1 - 1.35), 'label': '梁架'})
 
     chain = [(0, 0, rr + 0.38), (0, 0, z1), (0, 0, zt + 0.16), (0, 0, 2.2), (0, 0, 0.55), (0, 0, 0.0)]
