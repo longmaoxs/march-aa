@@ -1956,6 +1956,7 @@ def build_dian(p):
         f += ridge_box(-hw + _ss, hw - _ss, ridge, float(p.get('ridge_h', 0.26)), orn=ro if p.get('chiwen', True) else 'none')
         cal.append({'at': (hw * 0.32, -ey * 0.5, z1 + 0.55), 'label': '歇山屋面'})
         cal.append({'at': (hw - 1.75, 0, z1 + 1.4), 'label': '山花'})
+        cal.append({'at': (-hw * 0.72, 0, ridge + 0.42), 'label': '正脊' + RIDGE_NAME.get(ro, '鸱尾')})
         rr = ridge
 
     if int(p.get('eaves', 1)) >= 2:             # 重檐：檐下再挑一圈腰檐

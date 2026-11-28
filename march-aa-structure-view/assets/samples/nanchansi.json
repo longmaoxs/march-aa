@@ -1,0 +1,54 @@
+{
+  "family": "dian",
+  "ratio": "3:4",
+  "photo": "assets/samples/nanchansi.jpg",
+  "title": "南禅寺大殿 · 唐",
+  "subtitle": "· 构造关系轴测",
+  "desc": [
+    "三间厅堂，单檐歇山，唐建中三年（782）重建。",
+    "柱头只施阑额、不用普拍枋；斗拱硕大，出檐深远。"
+  ],
+  "params": {
+    "style": "xieshan",
+    "bays": 3,
+    "bay": 3.87,
+    "depth_bays": 3,
+    "bayd": 3.3,
+    "brackets": true,
+    "col_h": 3.9,
+    "bracket_h": 0.46,
+    "eave_out": 0.13,
+    "plat_h": 1.1,
+    "components": {
+      "column_base": "lianban",
+      "bracket": "yidou3sheng",
+      "ridge_orn": "chiwei",
+      "column_shaft": "round",
+      "arch_beam": "lan_e",
+      "steps": "chuidai",
+      "window": "zhiling",
+      "platform_base": "plain",
+      "railing": "none"
+    }
+  },
+  "view": "axo",
+  "z_ratio": 0.82,
+  "callout_xy": {
+    "山花": [
+      0.862,
+      0.402
+    ],
+    "斗拱（一斗三升）": [
+      0.742,
+      0.498
+    ],
+    "正脊鸱尾（唐式）": [
+      0.357,
+      0.225
+    ],
+    "歇山屋面": [
+      0.664,
+      0.352
+    ]
+  }
+}
