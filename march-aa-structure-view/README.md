@@ -230,6 +230,22 @@ python scripts/structure_plate.py --json draft.json --out out/x.png
 出图时这一行会印在图面上——「3 项实测 · 1 项按常规（误差最大 bracket_h，区间 0.23–0.32）」。
 量出来的和拍脑袋的，读者有权知道区别。
 
+
+### 出小红书首图
+
+首图版式已固化成规范（`references/cover-style.md`），一条命令出图：
+
+```bash
+python3 scripts/make_cover.py --json assets/samples/sansheng.json \
+    --title 拆开 --line "一座 900 年的木构" \
+    --sub "善化寺三圣殿 · 金 · 山西大同" \
+    --out out/cover_sansheng.jpg --opaque
+```
+
+- 1080×1440，图在上、字在下，标题两层（带数字）+ 一行朱红副题；
+- `--opaque` 同时出实心版（像模型照片，适合当正文入口图）；
+- 换建筑只换 `--json` 和三个文案，**不要再逐张调版式**。
+
 跑回归：`python3 scripts/check.py`（11 个样本全渲一遍，逐条断言 QA 行为 OK）。
 
 ## 目录
@@ -240,8 +256,10 @@ python scripts/structure_plate.py --json draft.json --out out/x.png
 ├── CHANGELOG.md
 ├── scripts/
 │   ├── structure_plate.py    # 几何 + 画法 + 版式（单文件，无外部依赖除 numpy/Pillow）
+│   ├── make_cover.py         # 小红书首图（按 references/cover-style.md 出 1080×1440）
 │   └── analyze_photo.py      # 照片测量（只量尺，不下结论）
 ├── references/
+│   ├── cover-style.md        # 「拆开」封面规范（版式/色值/取景/自检清单）
 │   ├── lessons.md            # 踩坑清单（24 条，按返工次数排序）+ 交付前自检
 │   ├── schema.md             # job.json 字段
 │   ├── style.md              # 颜色 / 线重 / 字号 / 版式
