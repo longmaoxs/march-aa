@@ -891,8 +891,8 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
             if xa > XG0:
                 lines.append((((xa, y, _ez(xa, y) + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
 
-    # 撒头（两端）：檐口一边 → 山花底边反向
-    for sgn in (-1, 1):
+    # 撒头：只画近端一片（远端被主坡挡住，画了会和主坡叠成深红斑）
+    for sgn in (1,):
         xe = A1 if sgn > 0 else A0
         xi = XG1 if sgn > 0 else XG0
         q = [(xe, -yh, _ez(xe, -yh)), (xe, yh, _ez(xe, yh)), (xi, BG, HS), (xi, -BG, HS)]
