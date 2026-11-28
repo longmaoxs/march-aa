@@ -2058,6 +2058,7 @@ def build_dian(p):
         f += column(x, y, ph, z1, 0.17, base_type=cb, shaft=sh)
     cal.append({'at': (xs[1], hd, ph + colh * 0.55), 'label': '金柱'})
 
+    # 檐椽：透明屋面下无法用「画在屋面上」的方式表达（会成条纹），暂缺，见 CHANGELOG
     ey = hd + float(p.get('eave_out', 0.18)) * bays * bay
     if style == 'barrel':                       # 卷棚：无正脊的圆脊
         ridge = z1 + hd * float(p.get('pitch', 0.52))
