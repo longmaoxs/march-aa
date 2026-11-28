@@ -659,9 +659,9 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt'):
                 reach = proj * (0.42 + 0.34 * i)
                 zz = z0 + h * (0.34 + i * 0.30)
                 out += _plank(cx + dx * reach * 0.5, cy + dy * reach * 0.5,
-                              dx, dy, reach * 0.95, h * 0.24, zz, zz + h * 0.24, kind)
-                out += box(cx + dx * reach - 0.10, cy + dy * reach - 0.10, zz + h * 0.24,
-                           cx + dx * reach + 0.10, cy + dy * reach + 0.10, zz + h * 0.40, kind)
+                              dx, dy, reach, 0.20, zz, zz + h * 0.14, kind)
+                out += box(cx + dx * reach - 0.11, cy + dy * reach - 0.11, zz + h * 0.14,
+                           cx + dx * reach + 0.11, cy + dy * reach + 0.11, zz + h * 0.30, kind)
         _PART[0] = _prev
         return out
 
@@ -675,15 +675,16 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt'):
             tx, ty = (1.0 if tx >= 0 else -1.0), 0.0
         else:
             tx, ty = 0.0, (1.0 if ty >= 0 else -1.0)
-        out += box(x - 0.16, y - 0.16, z0, x + 0.16, y + 0.16, z0 + h * 0.32, kind)
-        njump = 2 if style == 'jixin' else 2
-        for i in range(njump):
-            reach = proj * (0.50 + 0.32 * i)          # 出跳：第一跳 0.40proj，第二跳 0.70proj
-            zz = z0 + h * (0.32 + i * 0.30)
-            out += _plank(x + vx * reach * 0.45, y + vy * reach * 0.45, vx, vy,
-                          reach * 0.95, h * 0.22, zz, zz + h * 0.22, kind)
-            out += box(x + vx * reach - 0.09, y + vy * reach - 0.09, zz + h * 0.22,
-                       x + vx * reach + 0.09, y + vy * reach + 0.09, zz + h * 0.36, kind)
+        # 栌斗（坐斗）只一个，坐在柱头
+        out += box(x - 0.19, y - 0.19, z0, x + 0.19, y + 0.19, z0 + h * 0.26, kind)
+        # 两跳华栱：向外伸出的水平薄板（宽 0.20、厚 h*0.14），俯视能看出层层出跳
+        for i in range(2):
+            reach = proj * (0.55 + 0.34 * i)
+            zz = z0 + h * (0.26 + i * 0.30)
+            out += _plank(x + vx * reach * 0.5, y + vy * reach * 0.5, vx, vy,
+                          reach, 0.20, zz, zz + h * 0.14, kind)
+            out += box(x + vx * reach - 0.11, y + vy * reach - 0.11, zz + h * 0.14,
+                       x + vx * reach + 0.11, y + vy * reach + 0.11, zz + h * 0.30, kind)
         if style != 'touxin':                        # 跳头横栱：只在最外一跳，短
             zz = z0 + h * 0.92
             out += _plank(x + vx * proj * 0.70, y + vy * proj * 0.70, tx, ty,
