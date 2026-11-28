@@ -87,6 +87,15 @@ class Sheet(object):
             self.dr.polygon([self.px(p) for p in pts], fill=fill)
             self._svg.append(('poly_fill', pts, fill))
 
+    def face(self, pts, fill, w=LW_MID, col=INK, dash=None):
+        """轴测用的「先填后描」：填色盖住后面的东西，再描自己的棱。
+        这是隐藏线消除的关键——poly() 是先描后填，会把轮廓盖掉。"""
+        self.dr.polygon([self.px(p) for p in pts], fill=fill)
+        self._svg.append(('poly_fill', pts, fill))
+        seq = list(pts) + [pts[0]]
+        for i in range(len(seq) - 1):
+            self.line(seq[i], seq[i + 1], w=w, col=col, dash=dash)
+
     def cut(self, pts, w=LW_OUT, spacing_mm=1.1, col=INK):
         """剖到的断面：INK 实填 + 纸色细斜线，和「看得见的面」一眼分开。"""
         self.dr.polygon([self.px(p) for p in pts], fill=col)
@@ -145,6 +154,11 @@ class Sheet(object):
         self.text(target[0], target[1], str(number), 'num', fs, col, anchor='mm')
 
     # ── 文字 / 比例尺 ───────────────────────────────────────────────────
+    def font(self, kind='hei', size=4.0):
+        """给需要自己量字宽的调用方（折行、居中）用。"""
+        path = {'kai': FONT_KAI, 'hei': FONT_HEI, 'num': FONT_NUM}.get(kind, FONT_HEI)
+        return _font(path, size * self.k * self.ss)
+
     def text(self, x, y, s, kind='hei', size=4.0, col=INK, anchor='lm'):
         path = {'kai': FONT_KAI, 'hei': FONT_HEI, 'num': FONT_NUM}.get(kind, FONT_HEI)
         f = _font(path, size * self.k * self.ss)

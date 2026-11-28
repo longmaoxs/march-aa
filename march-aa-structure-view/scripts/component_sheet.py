@@ -1,201 +1,99 @@
-"""单件详图：一个构件一页，正立面 + 侧立面 并排，带引线编号与尺寸。
-
-用法：
-    python scripts/component_sheet.py --part dougong --out out/detail_dougong.png
-    python scripts/component_sheet.py --part chiwen  --out out/detail_chiwen.png
-
-坐标一律 mm，原点在「柱心线 × 柱头顶面」。比例靠 Sheet.k（px/mm）统一，
-两个视图共用同一 k 和同一基线，读者可以直接横向比尺寸。
-"""
+"""单件详图：一页 = 轴测总图 + 三视图 + 编号说明 + 尺寸。"""
 import argparse
 import json
-import math
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import archdraw as A
+import axo_detail as X
+import components.dougong as DG
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ZH = os.path.join(ROOT, 'assets', 'components')
-
-WOOD = (244, 238, 227)      # 看得见的木面
-WOOD2 = (238, 231, 218)     # 次一级的面（出跳件）
-CUT = A.INK                  # 剖到的断面
-
-MU = 15.0                    # 1 分 = 15mm，栌斗 32 分 = 480mm
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 
 
-def F(n):
-    return n * MU
+def wrap(sh, text, font, maxw):
+    lines, cur = [], ''
+    for ch in text:
+        if sh.dr.textlength(cur + ch, font=font) / (sh.k * sh.ss) > maxw:
+            lines.append(cur)
+            cur = ch
+        else:
+            cur += ch
+    if cur:
+        lines.append(cur)
+    return lines
 
 
-# ── 斗拱 ────────────────────────────────────────────────────────────────
-def _gong(P, sh, x0, x1, z0, z1, cut=3.0, fill=None):
-    """一根栱：两端带卷杀（45° 切角），比直角块像木构件。"""
-    zt, zb = z1, z0
-    pts = [P(x0 + cut, zt), P(x1 - cut, zt), P(x1, zt - cut * 0.9),
-           P(x1, zb + cut * 0.6), P(x1 - cut * 0.8, zb),
-           P(x0 + cut * 0.8, zb), P(x0, zb + cut * 0.6), P(x0, zt - cut * 0.9)]
-    sh.poly(pts, fill=fill or WOOD)
-
-
-def _dou(P, sh, x, z, w=9.0, h=10.0):
-    """一个小斗：上宽下窄，斗欹内凹。"""
-    sh.poly([P(x + 1.2, z), P(x + w - 1.2, z), P(x + w, z + h * 0.35),
-             P(x + w, z + h), P(x, z + h), P(x, z + h * 0.35)], fill=WOOD2)
-
-
-def _dougong_core(P, R, sh):
-    """宋式六铺作单杪双下昂的层叠骨架（材分制，1 分 = 15mm）。
-
-    层序：栌斗 → 泥道栱/华栱 → 交互斗 → 双下昂（外端低、内尾高）→ 令栱 → 散斗 → 耍头。
-    """
-    # 栌斗 32 分宽、20 分高
-    sh.poly([P(-10, 0), P(10, 0), P(16, 12), P(16, 20), P(-16, 20), P(-16, 12)], fill=WOOD)
-    sh.line(P(-16, 13), P(16, 13), w=A.LW_FINE, col=A.INK2)
-
-    # 泥道栱（横 62 分，带卷杀）+ 两端散斗
-    _gong(P, sh, -31, 31, 20, 35)
-    _dou(P, sh, -31, 35, 9, 10)
-    _dou(P, sh, 22, 35, 9, 10)
-
-    # 华栱（第一跳，向外 30 分）+ 交互斗
-    _gong(P, sh, -10, 50, 20, 35, cut=4, fill=WOOD2)
-    _dou(P, sh, 44, 35, 12, 11)
-
-    # 双下昂：外端低、内尾高，斜度约 25°
-    def ang(x_in, z_in, x_out, z_out, th=6.0):
-        return [P(x_in, z_in), P(x_out, z_out),
-                P(x_out, z_out - th), P(x_in, z_in - th)]
-
-    sh.poly(ang(46, 60, 84, 45), fill=WOOD)      # 第一根昂：尖在 45 分高
-    sh.poly(ang(48, 72, 92, 57), fill=WOOD)      # 第二根昂：压在上面
-
-    # 令栱（承在第一根昂尖上）+ 三散斗 + 耍头
-    _gong(P, sh, 74, 92, 45, 58, cut=3, fill=WOOD2)
-    for x in (72, 82, 92):
-        _dou(P, sh, x, 58, 9, 9)
-    _gong(P, sh, 86, 104, 67, 77, cut=2.5, fill=WOOD2)
-
-
-def draw_dougong_front(sh, cx, base, s=0.045):
-    """正立面：柱头 + 斗拱 + 斜拱（45° 斜插，三圣殿的记号）。"""
-    def P(x, z):
-        return (cx + F(x) * s, base - F(z) * s)
-
-    def R(x0, z0, x1, z1):
-        return [P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1)]
-
-    sh.cut(R(-11, -18, 11, 0))
-    _dougong_core(P, R, sh)
-
-    # 斜拱：45° 斜向「朝观者」出挑，正立面里是被透视压缩的短粗斜块，
-    # 不是满长的斜杆——画长了会变成一个 X，把整朵都盖住。
-    for sg in (-1, 1):
-        sh.poly([P(sg * 9, 24), P(sg * 26, 42), P(sg * 33, 36), P(sg * 16, 18)],
-                fill=(240, 234, 222))
-
-    marks = [('01', P(0, 10)), ('02', P(-16, 27)), ('03', P(20, 27)),
-             ('04', P(66, 54)), ('05', P(-30, 38)),
-             ('06', P(84, 52)), ('07', P(100, 72))]
-    return dict(top=94, left=-50, right=108, marks=marks)
-
-
-def draw_dougong_side(sh, cx, base, s=0.045):
-    """侧立面：沿出跳方向剖开，看昂的斜面与层叠次序。"""
-    def P(x, z):
-        return (cx + F(x) * s, base - F(z) * s)
-
-    def R(x0, z0, x1, z1):
-        return [P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1)]
-
-    sh.cut(R(-10, -18, 10, 0))
-    sh.poly([P(-10, 0), P(10, 0), P(16, 12), P(16, 20), P(-16, 20), P(-16, 12)], fill=WOOD)
-    _gong(P, sh, -12, 12, 20, 35, cut=2)             # 泥道栱截面
-    _gong(P, sh, -8, 34, 35, 47, cut=3, fill=WOOD2)  # 华栱（侧看一段）
-    for (xi, zi, xo, zo) in ((34, 60, 68, 45), (36, 72, 76, 57)):
-        sh.poly([P(xi, zi), P(xo, zo), P(xo, zo - 6), P(xi, zi - 6)], fill=WOOD)
-    _gong(P, sh, 58, 76, 45, 58, cut=2.5, fill=WOOD2)   # 令栱截面
-    _gong(P, sh, 70, 90, 67, 77, cut=2, fill=WOOD2)     # 耍头
-
-    sh.line(P(30, 62), P(74, 62), w=A.LW_FINE, col=A.INK3, dash=(3, 1.6))
-    sh.line(P(34, 60), P(68, 45), w=A.LW_FINE, col=A.INK3, dash=(2, 1.2))
-    sh.text(P(52, 64)[0], P(52, 64)[1], '25°', 'num', 2.6, A.INK3, anchor='mb')
-    return dict(top=88, left=-16, right=100, marks=[])
-
-
-# ── 页面 ────────────────────────────────────────────────────────────────
-def page(spec, out, draw_front, draw_side, k_mm=1.0):
-    sh = A.Sheet(210, 280)
-    L, R = 18.0, 192.0
-    sh.text(L, 20, spec['title'], 'kai', 9.0, A.INK, 'lm')
-    sh.text(L, 27.5, spec['subtitle'], 'hei', 3.4, A.INK3, 'lm')
-    sh.line((L, 32), (R, 32), w=A.LW_FINE, col=A.GREY)
-
-    lead = spec['lead']
-    x, y = L, 38.0
-    # 简单折行：每行 ~52 个汉字宽（按 3.2pt 估）
-    line, lines = '', []
-    for ch in lead:
-        line += ch
-        if len(line) >= 50:
-            lines.append(line)
-            line = ''
-    if line:
-        lines.append(line)
-    for i, ln in enumerate(lines):
-        sh.text(L, y + i * 5.4, ln, 'hei', 3.2, A.INK2, 'lm')
-    y += len(lines) * 5.4 + 6
-
-    # 两个视图：共用基线、同一比例
-    base = 160.0
-    cxf, cxs = 42.0, 126.0
-    mf = draw_front(sh, cxf, base)
-    draw_side(sh, cxs, base)
-    sh.axis((cxf, base - 4), (cxf, base - 24 - 78))
-    sh.axis((cxs, base - 4), (cxs, base - 24 - 70))
-
-    sh.text(cxf, base + 12, '正立面 · 出跳与斜拱', 'hei', 3.0, A.INK3, 'mm')
-    sh.text(cxs, base + 12, '侧立面 · 昂的斜面', 'hei', 3.0, A.INK3, 'mm')
-
-    # 引线编号（正立面）：左侧的号放左缘，右侧的号放两图之间/右缘
-    # 编号统一排在两幅图的外侧栏，引线短、互不交叉
-    lefts = [m for m in mf.get('marks', []) if m[1][0] <= cxf + 8]
-    rights = [m for m in mf.get('marks', []) if m[1][0] > cxf + 8]
-    for i, (no, pt) in enumerate(sorted(lefts, key=lambda m: -m[1][1])):
-        sh.leader(pt, no, (14.0, base - 18 - i * 11.0), side=-1, r=2.2, fs=2.6)
-    for i, (no, pt) in enumerate(sorted(rights, key=lambda m: -m[1][1])):
-        sh.leader(pt, no, (112.0, base - 12 - i * 11.0), side=1, r=2.2, fs=2.6)
-
-    # 说明两栏
-    yy = 186.0
-    for i, (no, name, desc) in enumerate(spec['parts']):
-        col_x = L if i < 4 else 106.0
-        row = yy + (i % 4) * 16.0
-        sh.circle((col_x + 3, row), 2.6, fill=None, outline=A.ACCENT, w=A.LW_FINE)
-        sh.text(col_x + 3, row, no, 'num', 2.8, A.ACCENT, 'mm')
-        sh.text(col_x + 8, row - 1.2, name, 'hei', 3.6, A.INK, 'lm')
-        sh.text(col_x + 8, row + 3.4, desc, 'hei', 2.8, A.INK2, 'lm')
-
-    sh.text(L, 272, spec['note'], 'hei', 2.6, A.INK3, 'lm')
-    sh.scalebar(R - 40, 264, 40, '40 mm')
-    sh.save(out)
-    sh.to_svg(out.rsplit('.', 1)[0] + '.svg')
+def draw_views(sh, parts, y0, h, pads):
+    """正 / 侧 / 仰 三个小正投影，同比例、共用水平基线。"""
+    for view, label, x in pads:
+        sh.text(x, y0 + h + 7, label, 'hei', 2.8, A.INK3, 'lm')
+        sh.line((x, y0 + h + 2), (x + 42, y0 + h + 2), w=A.LW_FINE, col=A.INK3)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--part', default='dougong', choices=['dougong', 'chiwen'])
-    ap.add_argument('--out', required=True)
+    ap.add_argument('--part', default='dougong')
+    ap.add_argument('--out', default=None)
     a = ap.parse_args()
-    spec = json.load(open(os.path.join(ZH, a.part + '.json'), encoding='utf-8'))
-    if a.part == 'dougong':
-        page(spec, a.out, draw_dougong_front, draw_dougong_side)
-    else:
-        from component_chiwen import draw_chiwen_front, draw_chiwen_side
-        page(spec, a.out, draw_chiwen_front, draw_chiwen_side)
-    print('saved', a.out)
+
+    spec = json.load(open(os.path.join(ROOT, 'assets', 'components', '%s.json' % a.part),
+                          encoding='utf-8'))
+    sh = A.Sheet(210.0, 280.0, dpi=580.0, ss=2)
+    L, R = 18.0, 192.0
+    W = R - L
+
+    # ── 标题 ──
+    sh.text(L, 20, spec['title'], 'kai', 9.0, A.INK, 'lm')
+    sh.text(L, 27.6, spec['subtitle'], 'hei', 3.4, A.ACCENT, 'lm')
+    sh.line((L, 32), (R, 32), w=A.LW_FINE, col=A.INK3)
+    lead_f = sh.font('hei', 3.2)
+    y = 39.0
+    for ln in wrap(sh, spec['lead'], lead_f, W)[:3]:
+        sh.text(L, y, ln, 'hei', 3.2, A.INK2, 'lm')
+        y += 5.4
+
+    # ── 主图：轴测（不透明、真遮挡）──
+    parts = DG.build(explode=False)
+    ax = X.fit(parts, L, 56, W, 92)
+    cent = X.render(sh, parts, ax)
+    sh.text(L, 152, '轴测 · 自栌斗底向上，一件压一件', 'hei', 2.8, A.INK3, 'lm')
+
+    # ── 三视图 ──
+    vy, vh = 160.0, 34.0
+    for view, px in (('front', L), ('side', L + 58), ('plan', L + 116)):
+        pv = DG.build(explode=False)
+        o = X.Ortho(view, 1.0, 0, 0)
+        lo, hi = X.bounds(pv)
+        bw, bh = max(1e-6, hi[0] - lo[0]), max(1e-6, hi[1] - lo[1])
+        k = min(44.0 / bw, vh / bh)
+        o.k = k
+        o.ox = px + (44 - bw * k) / 2.0 - lo[0] * k
+        o.oy = vy + (vh - bh * k) / 2.0 - lo[1] * k
+        X.render(sh, pv, o)
+        name = {'front': '正立面', 'side': '侧立面', 'plan': '仰视 · 斗口'}[view]
+        sh.text(px + 22, vy + vh + 6, name, 'hei', 2.8, A.INK3, 'mm')
+
+    # ── 编号说明（两栏）──
+    yy = 208.0
+    for i, p in enumerate(spec['parts']):
+        cx = L if i < 4 else 108.0
+        row = yy + (i % 4) * 15.5
+        sh.circle((cx + 2.2, row), 2.2, fill=A.PAPER, outline=A.ACCENT, w=A.LW_FINE)
+        sh.text(cx + 2.2, row, p['no'], 'num', 2.4, A.ACCENT, 'mm')
+        sh.text(cx + 7.0, row - 1.0, p['name'], 'hei', 3.2, A.INK, 'lm')
+        for j, ln in enumerate(wrap(sh, p['desc'], sh.font('hei', 2.7), 68)[:2]):
+            sh.text(cx + 7.0, row + 3.4 + j * 3.6, ln, 'hei', 2.7, A.INK3, 'lm')
+
+    sh.text(L, 272, spec['note'], 'hei', 2.6, A.INK3, 'lm')
+    sh.scalebar(R - 44, 272, 40, '40 mm')
+    out = a.out or os.path.join(ROOT, 'out', 'detail_%s.png' % a.part)
+    sh.save(out)
+    sh.to_svg(out.replace('.png', '.svg'))
+    print('saved', out)
 
 
 if __name__ == '__main__':
