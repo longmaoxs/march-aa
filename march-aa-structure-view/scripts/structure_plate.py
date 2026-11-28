@@ -854,7 +854,7 @@ def roof_hip(x0, x1, yh, eave_z, tx0, tx1, ty, tz, bands=5, kind='accent', curve
     return faces, lines
 
 
-def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.32, bands=3, kind='accent'):
+def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.62, bands=3, kind='accent'):
     """歇山：主坡（缺角梯形）+ 撒头 + 山花，三组面共用戗脊与山花底边，互不重叠。"""
     _prev = _PART[0]; part('屋面')
     faces, lines = [], []
@@ -899,7 +899,7 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.32, bands=3, kind='
     for gx in (XG0, XG1):
         sgn = 1 if gx > 0 else -1
         gA, gB = gx - 0.09 * sgn, gx + 0.09 * sgn
-        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=190, fill=(232, 224, 206)))
+        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=235, fill=(245, 240, 230)))
         lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
         faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
                         'body', alpha=215))
