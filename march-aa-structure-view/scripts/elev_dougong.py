@@ -15,38 +15,61 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # ── 构件形状 ───────────────────────────────────────────────────────────
-def dou(sh, P, cx, z0, w=32.0, h=20.0, fill=A.PAPER, w_lw=A.LW_OUT):
-    """斗：底略宽、腰部内凹（斗欹）、上部回直，这是「斗」的辨识形状。"""
-    wb, ww, wt = w * 0.54, w * 0.47, w * 0.50
-    pts = [(cx - wb, z0), (cx + wb, z0),
-           (cx + ww + 1.2, z0 + h * 0.30), (cx + ww, z0 + h * 0.62),
-           (cx + wt, z0 + h), (cx - wt, z0 + h),
-           (cx - ww, z0 + h * 0.62), (cx - ww - 1.2, z0 + h * 0.30)]
-    sh.poly([P(p) for p in pts], fill=fill, w=w_lw, col=A.INK)
+def dou(sh, P, cx, z0, w=32.0, h=20.0):
+    """斗：耳（直）、平（微出）、欹（内凹的 S 形）——宋斗的三段，不是方块也不是花瓶。"""
+    hw = w / 2.0
+    ear = z0 + h * 0.58          # 耳底＝平顶
+    flat = z0 + h * 0.38         # 平底＝欹顶
+    waist = hw * 0.86            # 腰最窄处
+    pts_r = [(hw, z0 + h), (hw, ear),
+             (hw + w * 0.012, ear), (hw + w * 0.012, flat),
+             (waist, flat - h * 0.02), (waist * 1.02, z0 + h * 0.16),
+             (hw * 1.06, z0)]
+    right = pts_r
+    left = [(-x, z) for (x, z) in reversed(right)]
+    poly = right + [(0, z0)] + left
+    # 左右对称：直接用镜像拼
+    poly = right + left
+    sh.poly([P(q) for q in poly], fill=A.PAPER, w=A.LW_OUT, col=A.INK)
 
 
-def bar(sh, P, x0, x1, z0, z1, roll=3.0, fill=A.PAPER, w_lw=A.LW_OUT):
-    """栱（正立面里看到的是长向）：两端卷杀成圆角，不是方头。"""
+def bar(sh, P, x0, x1, z0, z1, roll=3.0, top=True):
+    """栱（侧看只见端头）：端部卷杀＝两折斜切，不是圆角。"""
     r = roll
-    pts = [(x0 + r, z0), (x1 - r, z0),
-           (x1 - r * 0.35, z0 + r * 0.35), (x1, z0 + r * 0.9),
-           (x1, z1 - r * 0.9), (x1 - r * 0.35, z1 - r * 0.35),
-           (x1 - r, z1), (x0 + r, z1),
-           (x0 + r * 0.35, z1 - r * 0.35), (x0, z1 - r * 0.9),
-           (x0, z0 + r * 0.9), (x0 + r * 0.35, z0 + r * 0.35)]
-    sh.poly([P(p) for p in pts], fill=fill, w=w_lw, col=A.INK)
+    if top:
+        poly = [(x0, z0), (x1 - r * 0.55, z0), (x1, z0 + r * 0.42),
+                (x1, z1), (x1 - r, z1), (x0 + r, z1),
+                (x0, z1 - r * 0.4), (x0, z0)]
+    else:
+        poly = [(x0, z0), (x1, z0), (x1, z1 - r * 0.4),
+                (x1 - r, z1), (x0 + r, z1), (x0, z1 - r * 0.42)]
+    sh.poly([P(q) for q in poly], fill=A.PAPER, w=A.LW_OUT, col=A.INK)
 
 
-def ang(sh, P, x_in, z_in, x_out, z_out, th=10.0, fill=A.POLY_FILL if hasattr(A, 'POLY_FILL') else A.PAPER):
-    """昂：外端下斜、端头削成尖（昂尖），内尾压在梁下。"""
+def ang(sh, P, x_in, z_in, x_out, z_out, th=8.0):
+    """昂：背缓、腹内凹、昂尖削尖。沿轴取值 + 法向偏移，避免自交。"""
+    import math
     dx, dz = x_out - x_in, z_out - z_in
-    L = (dx * dx + dz * dz) ** 0.5
-    nx, nz = -dz / L * th / 2, dx / L * th / 2
-    tip_x, tip_z = x_out + dx / L * 6.0, z_out + dz / L * 6.0
-    pts = [(x_in + nx, z_in + nz), (x_out + nx, z_out + nz),
-           (tip_x, tip_z),
-           (x_out - nx, z_out - nz), (x_in - nx, z_in - nz)]
-    sh.poly([P(p) for p in pts], fill=fill, w=A.LW_OUT, col=A.INK)
+    L = math.hypot(dx, dz)
+    ux, uz = dx / L, dz / L
+    nx, nz = -uz, ux                        # 上侧法向
+    up = th / 2.0
+    PA = (x_in, z_in)
+    PB = (x_out, z_out)
+
+    def at(p, d, s_off):
+        return (p[0] + ux * d + nx * s_off, p[1] + uz * d + nz * s_off)
+
+    tip = at(PB, 4.0, -up * 0.55)            # 尖在轴末端略下
+    poly = [
+        at(PA, 0.0, up),                    # 背端
+        at(PB, -4.0, up * 0.92),            # 背外
+        tip,                                # 尖
+        at(PB, -7.0, -up * 0.35),           # 尖下
+        at(PA, L * 0.55, -up * 0.42),       # 腹内凹（抬高 = 凹）
+        at(PA, 0.0, -up),
+    ]
+    sh.poly([P(q) for q in poly], fill=A.PAPER, w=A.LW_OUT, col=A.INK)
 
 
 def main():
@@ -78,27 +101,31 @@ def main():
     dou(sh, P, 32, 34, w=20, h=12)                     # 交互斗（头跳上）
     bar(sh, P, 26, 86, 46, 60, roll=3.0)               # 第二跳华栱 → 承令栱
     dou(sh, P, 82, 60, w=20, h=12)                     # 交互斗（二跳上）
-    bar(sh, P, 76, 96, 72, 84, roll=2.4)               # 令栱（端头）
-    bar(sh, P, 96, 118, 84, 94, roll=2.2)              # 耍头（出到最远）
+    bar(sh, P, 68, 92, 40, 52, roll=2.2)               # 令栱（骑在昂头上）
+    bar(sh, P, 92, 116, 52, 62, roll=2.2)              # 耍头（出到最远）
 
     # 双下昂：从内向外斜下，昂尖削尖——这是三圣殿最显眼的特征
-    ang(sh, P, 18, 60, 76, 26, th=8.0)
-    ang(sh, P, 16, 78, 64, 48, th=8.0)
+    ang(sh, P, 10, 44, 78, 18, th=8.0)
+    ang(sh, P, 14, 60, 66, 38, th=8.0)
 
     # 栌斗
     dou(sh, P, 0, 0, w=32, h=20)
 
+    # 柱头枋下的两朵散斗（把枋托在铺作上，别让它悬空）
+    dou(sh, P, -14, 62, w=20, h=12)
+    dou(sh, P, 14, 62, w=20, h=12)
+
     # 柱头枋（铺作之上压着的横向构件）
-    bar(sh, P, -34, 100, 94, 104, roll=2.4)
+    bar(sh, P, -34, 96, 74, 84, roll=2.4)
 
     # ── 标注 ────────────────────────────────────────────────────────
     marks = [
         ('01', '栌斗', (0, 9), (-52, 0)),
         ('02', '华栱', (12, 27), (-50, 24)),
-        ('03', '下昂', (52, 40), (86, 6)),
-        ('04', '令栱', (84, 66), (104, 66)),
-        ('05', '耍头', (108, 89), (104, 108)),
-        ('06', '柱头枋', (-12, 99), (-52, 116)),
+        ('03', '下昂', (56, 32), (92, 10)),
+        ('04', '令栱', (80, 46), (104, 44)),
+        ('05', '耍头', (104, 57), (108, 74)),
+        ('06', '柱头枋', (-12, 79), (-52, 96)),
     ]
     for no, name, at, lab in marks:
         sh.leader(P(at), no, P(lab), side=-1.0 if lab[0] < 0 else 1.0, fs=2.6)
