@@ -765,10 +765,20 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
         return out
 
     # ────────────────────────────── 柱头铺作
+    _xs = [q[0] for q in pts]
+    _ys = [q[1] for q in pts]
+    _x0, _x1, _y0, _y1 = min(_xs), max(_xs), min(_ys), max(_ys)
     for (x, y) in pts:
-        vx, vy = x - cx, y - cy
-        L = math.hypot(vx, vy) or 1.0
-        vx, vy = vx / L, vy / L
+        # 出跳方向 = 该柱所在檐面朝外的法向（朝质心会让山面中柱斜着出跳）
+        _tol = 1e-6
+        if abs(y - _y0) < _tol or abs(y - _y1) < _tol:
+            vx, vy = 0.0, (1.0 if y > (_y0 + _y1) * 0.5 else -1.0)
+        elif abs(x - _x0) < _tol or abs(x - _x1) < _tol:
+            vx, vy = (1.0 if x > (_x0 + _x1) * 0.5 else -1.0), 0.0
+        else:
+            vx, vy = x - cx, y - cy
+            L = math.hypot(vx, vy) or 1.0
+            vx, vy = vx / L, vy / L
         tx, ty = -vy, vx
         if abs(tx) >= abs(ty):
             tx, ty = (1.0 if tx >= 0 else -1.0), 0.0
@@ -805,8 +815,7 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
                 # 耍头：压在令栱上、再向外挑出一截（蚂蛔头）
                 out += _plank(x + vx * (reach * 0.55), y + vy * (reach * 0.55), vx, vy,
                               reach * 1.10, 0.16, Z(0.66), Z(0.66) + TH * 0.8, kind)
-            _PART[0] = _prev
-            return out
+            continue      # 下一朵（这里曾误写成 return，导致全排只画最角上那一朵）
 
         # 华栱两跳（水平）
         for i in range(2):

@@ -204,7 +204,7 @@ def main():
         raise SystemExit('剖面为空：检查 --at')
     umin, umax, vmin, vmax = min(us), max(us), min(vs), max(vs)
 
-    pad_l, pad_r, pad_t = int(W * 0.07), int(W * 0.05), int(H * 0.16)
+    pad_l, pad_r, pad_t = int(W * 0.115), int(W * 0.05), int(H * 0.16)
     pad_b = int(H * 0.16)
     k = min((W - pad_l - pad_r) / max(1e-6, umax - umin),
             (H - pad_t - pad_b) / max(1e-6, vmax - vmin))
@@ -283,6 +283,75 @@ def main():
         except Exception:
             pass
 
+    # 2.5) 构件标注：按 part 取剖后可见的包围盒，右缘引出
+    LAB = [('屋面', '屋面'), ('梁架', '梁架'), ('斗拱', '斗栱'),
+           ('柱身', '柱身'), ('台基', '台基')]
+    box = {}
+    for _, cq, kind, meta in kept:
+        pn = (meta or {}).get('part') or ''
+        if not pn:
+            continue
+        xs_ = [q[0] for q in cq]; ys_ = [q[1] for q in cq]; zs_ = [q[2] for q in cq]
+        b = box.get(pn)
+        cur = (min(xs_), max(xs_), min(ys_), max(ys_), min(zs_), max(zs_))
+        box[pn] = cur if b is None else (min(b[0], cur[0]), max(b[1], cur[1]),
+                                         min(b[2], cur[2]), max(b[3], cur[3]),
+                                         min(b[4], cur[4]), max(b[5], cur[5]))
+
+    marks = []
+    for pn, txt in LAB:
+        b = box.get(pn)
+        if not b:
+            continue
+        if pn == '屋面':                      # 指到檐口那一片，不指脊
+            cy_, cz_ = b[2] + (b[3] - b[2]) * 0.18, b[4] + (b[5] - b[4]) * 0.12
+        elif pn == '斗拱':
+            cy_, cz_ = b[2] + (b[3] - b[2]) * 0.10, (b[4] + b[5]) * 0.5
+        elif pn == '柱身':
+            cy_, cz_ = b[2] + (b[3] - b[2]) * 0.22, (b[4] + b[5]) * 0.5
+        else:
+            cy_, cz_ = (b[2] + b[3]) * 0.5, b[5] if pn != '台基' else b[5]
+        anchor3 = (0.0, cy_, cz_)
+        u, v = proj(anchor3)
+        marks.append((oy + k * v, ox + k * u, txt))
+    marks.sort()
+    # 竖向推开，避免重叠
+    gap = int(H * 0.043)
+    prev = None
+    placed = []
+    for sy, sx_, txt in marks:
+        y_ = sy if prev is None else max(sy, prev + gap)
+        prev = y_
+        placed.append((y_, sx_, txt))
+    lx = W - pad_r - int(W * 0.055)
+    f_lab = SP.font('hei', max(20, int(W * 0.0135)))
+    for y_, sx_, txt in placed:
+        dr.line([(sx_, y_), (lx - int(W * 0.012), y_)], fill=(150, 120, 112), width=2)
+        dr.ellipse([sx_ - 4, y_ - 4, sx_ + 4, y_ + 4], fill=ACCENT)
+        dr.text((lx, y_ - int(W * 0.010)), txt, font=f_lab, fill=INK)
+
+    # 2.6) 竖向尺寸链：通高 / 柱高 / 斗栱高（取 job 参数，与模型一致）
+    def zv(z):
+        return oy + k * (-z)
+    _ph = float(job.get('params', {}).get('plat_h', 0.0))
+    _colh = float(job.get('params', {}).get('col_h', 0.0))
+    _bh = float(job.get('params', {}).get('bracket_h', 0.0)) * _colh
+    _H = float(model.get('meta', {}).get('height', 0.0))
+    dims = []
+    if _colh > 0:
+        dims.append((_ph, _ph + _colh, '柱高 %.2f m' % _colh, 0))
+    if _bh > 0:
+        dims.append((_ph + _colh, _ph + _colh + _bh, '斗栱 %.2f m' % _bh, 1))
+    xdim = pad_l + int(W * 0.012)
+    f_dim = SP.font('hei', max(18, int(W * 0.0105)))
+    for z0_, z1_, txt, slot in dims:
+        yy0, yy1 = zv(z0_), zv(z1_)
+        xx = xdim + slot * int(W * 0.062)
+        dr.line([(xx, yy0), (xx, yy1)], fill=INK3, width=2)
+        for yy in (yy0, yy1):
+            dr.line([(xx - 9, yy), (xx + 9, yy)], fill=INK3, width=2)
+        dr.text((xx + 12, (yy0 + yy1) / 2), txt, font=f_dim, fill=INK3, anchor='lm')
+
     # 3) 图面标注：轴名、标题、比例尺
     try:
         f_t = ImageFont.truetype(str(SP._pick_font('kai')), int(H * 0.052))
@@ -292,8 +361,8 @@ def main():
         f_t = f_s = f_n = ImageFont.load_default()
 
     ttl = a.title or (job.get('title') or job.get('family', ''))
-    axis_name = '横剖面（切于 y=%g，向 +y 看）' % a.at if a.axis == 'y' else \
-                '纵剖面（切于 x=%g，向 +x 看）' % a.at
+    axis_name = '纵剖面（切于 y=%g，向 +y 看）' % a.at if a.axis == 'y' else \
+                '横剖面（切于 x=%g，向 +x 看）' % a.at
     dr.text((pad_l, int(H * 0.045)), ttl, font=f_t, fill=INK)
     dr.text((pad_l, int(H * 0.045) + int(H * 0.062)), axis_name, font=f_s, fill=INK2)
 
@@ -307,6 +376,14 @@ def main():
     dr.text((sx + L - 30, sy + 12), '2 m', font=f_n, fill=INK3)
     dr.text((W - pad_r - 300, H - int(H * 0.072)), 'march-aa · ' + a.scale,
             font=f_s, fill=INK3)
+    if _H > 0:
+        _pv = job.get('params', {})
+        _txt = '通高 %.2f m' % _H
+        if _pv.get('bays') and _pv.get('bay'):
+            _txt += '　面阔 %d 间 × %.2f m' % (int(_pv['bays']), _pv['bay'])
+        if _pv.get('depth_bays') and _pv.get('bayd'):
+            _txt += '　进深 %d 架 × %.2f m' % (int(_pv['depth_bays']), _pv['bayd'])
+        dr.text((sx + L + 110, sy + 14), _txt, font=f_s, fill=INK3)
 
     img.save(a.out)
     print('saved:', a.out, img.size)
