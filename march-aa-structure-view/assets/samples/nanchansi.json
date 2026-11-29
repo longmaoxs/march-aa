@@ -31,7 +31,7 @@
       "railing": "none"
     },
     "plat_out": 2.4,
-    "eave_lift": 2.1,
+    "eave_lift": 0.45,
     "bujian": false,
     "bracket_draw": "block",
     "eave_out_x": 0.17,

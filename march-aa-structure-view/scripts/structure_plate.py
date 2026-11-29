@@ -973,7 +973,7 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
             return eave_z
         # 翼角起翘：越靠近角越陡；用 1.25 次方让起翘沿檐口铺开、角部更明显
         t = min(1.0, (abs(x) / _AX) * (abs(y) / _AY))
-        return eave_z + lift * (t ** 1.25)
+        return eave_z + lift * (t ** 2.6)
 
     # 主坡（前后各一片）：檐口→山花底→脊端→对侧脊端→对侧山花底→檐口
     for sgn in (-1, 1):
