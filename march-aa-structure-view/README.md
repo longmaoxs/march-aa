@@ -320,7 +320,7 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 │   ├── roadmap.md           # 能力盘点与扩展路线（能画什么 / 差什么 / 下一步）
 │   ├── cover-style.md        # 「拆开」封面规范（版式/色值/取景/自检清单）
 │   ├── series-plan.md        # 「拆开一座古建」系列规划（选谁/先做谁/节奏）
-│   ├── lessons.md            # 踩坑清单（24 条，按返工次数排序）+ 交付前自检
+│   ├── lessons.md            # 踩坑清单（29 条，按返工次数排序）+ 交付前自检
 │   ├── schema.md             # job.json 字段
 │   ├── style.md              # 颜色 / 线重 / 字号 / 版式
 │   ├── typology.md           # 形制判定
