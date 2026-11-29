@@ -16,7 +16,7 @@
     "bayd": 3.3,
     "brackets": true,
     "col_h": 3.9,
-    "bracket_h": 0.44,
+    "bracket_h": 0.5,
     "eave_out": 0.19,
     "plat_h": 1.1,
     "components": {
@@ -37,7 +37,7 @@
     "eave_out_x": 0.19,
     "shoushan": 2.8,
     "efang_h": 0.34,
-    "bracket_proj": 0.86
+    "bracket_proj": 0.95
   },
   "view": "axo",
   "z_ratio": 0.82,

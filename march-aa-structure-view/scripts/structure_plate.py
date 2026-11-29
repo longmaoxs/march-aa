@@ -3059,11 +3059,14 @@ def render(job):
     cv.text(_Rx - seal - int(20 * ts), sy + seal * 0.76,
             '古建构造关系轴测 · structure view', font('hei', F(26)), INK3, anchor='rm')
     _dl = _dim_line(fam, par)
-    _ty = sig + int(12 * ts)
+    _ty = sig - int(74 * ts)
     if _dl:
         cv.text(mx, _ty, _dl, f_note, INK3, anchor='lm')
-        _ty += int(34 * ts)
+        _ty += int(33 * ts)
     cv.text(mx, _ty, '东南向轴测 · 被遮构件降为浅虚线', f_note, INK4, anchor='lm')
+    if job.get('bracketExaggerated', True):
+        _ty += int(33 * ts)
+        cv.text(mx, _ty, '斗栱按可读性放大绘制（实测约柱高 1/3）', f_note, INK4, anchor='lm')
 
     info = _qa(dict(x0=x0, y0=y0, x1=x1, y1=y1), (umin, vmin, umax, vmax),
                k, ox, oy, model, W, H, rule_y, photo, mx, maxlab, cv, f_name,
