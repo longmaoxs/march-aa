@@ -52,20 +52,39 @@ def main():
     step = (zmax - zmin) / n
     gap = a.gap or step * 1.35
 
+    # 分层线优先按建筑标高切：台基顶面 / 柱顶 / 斗栱顶
+    cuts = None
+    if job.get('family') == 'dian' and n == 4:
+        _p = job.get('params', {})
+        _ph = float(_p.get('plat_h', 0.55))
+        _colh = float(_p.get('col_h', 4.10))
+        _eh = float(_p.get('efang_h', 0.32))
+        _bh = float(_p.get('bracket_h', 0.42)) * _colh if bool(_p.get('brackets', True)) else 0.0
+        _zt = _ph + _colh
+        cuts = [zmin, _ph, _zt, _zt + _eh + _bh, zmax + 1e-6]
+
+    def _band_of(z):
+        if cuts:
+            for i in range(len(cuts) - 1):
+                if cuts[i] <= z < cuts[i + 1]:
+                    return i
+            return len(cuts) - 2
+        return min(n - 1, int((z - zmin) / step))
+
     bands = [[] for _ in range(n)]
     for f in faces:
-        i = min(n - 1, int((zc(f[0]) - zmin) / step))
-        bands[i].append(f)
+        bands[_band_of(zc(f[0]))].append(f)
     lbands = [[] for _ in range(n)]
     for ln in lines:
         seg, col, w, key = SP._line_parts(ln)
-        i = min(n - 1, int((zc(seg) - zmin) / step))
-        lbands[i].append(ln)
+        lbands[_band_of(zc(seg))].append(ln)
 
     notes_top_index = list(range(n))[::-1]   # 说明顺序：屋顶在上
     ex_f, ex_l = [], []
     for i in range(n):
-        dz = (i * gap) if True else 0
+        dz = i * gap
+        if i == n - 1:
+            dz += gap * 0.75          # 屋顶与斗栱之间再多留一道缝
         ex_f += [shift_face(f, dz) for f in bands[i]]
         ex_l += [shift_line(ln, dz) for ln in lbands[i]]
 
@@ -146,20 +165,22 @@ def main():
 
     era = job.get('eraNote') or (job.get('title') or '').replace('·', '').strip()
     notes = job.get('explodeNotes') or [
-        ('01', '屋顶 · 屋面',
+        ('04', '屋顶 · 屋面',
          ['%s，%s檐。檩上钉椽、椽上铺瓦，瓦垄顺坡而下。'
           % (roof_name, '重' if eaves >= 2 else '单'),
           '屋面最重，荷载由下面的梁架与斗拱接住。']),
-        ('02', '斗拱 · 额枋',
+        ('03', '斗拱 · 额枋',
          ['%s：柱头上层层叠斗、逐跳出跳。' % brk_name,
           '出跳越远、层数越多，等级越高；荷载在此收拢，再交给柱子。']),
-        ('03', '柱网 · 墙体',
+        ('02', '柱网 · 墙体',
          ['%s落在%s柱础上，柱与柱之间以额枋相连。' % (shaft, col_base),
           '%s开在当心间与梢间；柱承重、墙只作围护。' % win_name]),
-        ('04', '台基 · 踏道',
+        ('01', '台基 · 踏道',
          ['%s把建筑抬离地面，%d 级踏道自下而上。' % (base_name, int(p_.get('plat_steps', 5))),
           '台基收住全部竖向荷载，也标出建筑的边界。']),
-    ][:n]
+    ]
+    # 列表自上而下排：屋顶在最上，台基在最下
+    notes = sorted(notes, key=lambda t: t[0], reverse=True)[:n]
     notes_top_index = list(range(n))[::-1]
     style_line = '%s · 面阔 %d 间 / 进深 %d 间' % (roof_name, bays, dbays)
     summary = job.get('styleNote') or '斗拱雄大、出檐深远、屋面平缓——唐构的三件事，都写在剖开的这四层里。'
