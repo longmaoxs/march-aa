@@ -377,9 +377,16 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 
 ### 还差什么
 
-见 `references/capability-plan.md`（新，按能力排批次）与 `references/roadmap.md`（历史清单）：
-平面图、料例表（材分°→米）、断代词条、批量改配色、
-翼角放射椽（大样已搁置）、构件级 CAD 导出（DXF/SVG 图层）。
+见 `references/capability-plan.md`（按能力排批次）。六项旧账各自落在哪：
+
+| 旧账 | 落在哪条主线 |
+|---|---|
+| 平面图 | **G1 视图族**（缺的不止平面，还有立面；只做剖面撑不起一套图） |
+| 料例表（材分→米） | **B1 材分制 + F1 料例表**（先有材分才谈得上换算） |
+| 断代词条 | **E1 断代证据高亮**（从文字表变成图上标注） |
+| 批量改配色 | **C0 主题 token 化**（把颜色抽成 theme.json，否则体系图做不下去） |
+| 翼角放射椽 | **D4**（当年卡在放射方向；现在走"取景放大"这条路，翼角是第一个必须啃的取景对象） |
+| 构件级 CAD 导出（DXF/SVG 图层） | **H 可编辑交付**（SVG 已有但没分组，DXF 完全没有；成本低、专业用户最认） |
 
 **编号标注**：v0.7 起坐标由「实际绘制顺序的可见像素」反算（`scripts/fit_callouts.py`），
 样本可用 `callout_xy` 手工覆盖；规则见 `references/callouts.md`。
