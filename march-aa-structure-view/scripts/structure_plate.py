@@ -649,20 +649,20 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt'):
     out = []
     if mode == 'zj':
         # ── 转角铺作：三个方向各出两跳，中心斗更大，整体只占角上一小块
-        out += box(cx - 0.21, cy - 0.21, z0, cx + 0.21, cy + 0.21, z0 + h * 0.34, kind)
-        dirs = [(1.0, 0.0), (0.0, 1.0), (0.7071, 0.7071)]
-        # 方向按角点朝外：把每根轴翻到远离形心的那一边
+        # 转角：中心是更大的一朵栌斗
+        out += box(cx - 0.26, cy - 0.26, z0, cx + 0.26, cy + 0.26, z0 + h * 0.38, kind)
         sgx = 1.0 if cx >= 0 else -1.0
         sgy = 1.0 if cy >= 0 else -1.0
-        dirs = [(sgx, 0.0), (0.0, sgy), (sgx * 0.7071, sgy * 0.7071)]
-        for (dx, dy) in dirs:
+        # 三个方向：正面（±x）、山面（±y）、以及 45° 角华栱；45° 那支出得最长，这是转角铺作的记号
+        dirs = [(sgx, 0.0, 1.00), (0.0, sgy, 1.00), (sgx * 0.7071, sgy * 0.7071, 1.34)]
+        for (dx, dy, mul) in dirs:
             for i in range(2):
-                reach = proj * (0.42 + 0.34 * i)
-                zz = z0 + h * (0.34 + i * 0.30)
+                reach = proj * (0.46 + 0.34 * i) * mul
+                zz = z0 + h * (0.38 + i * 0.28)
                 out += _plank(cx + dx * reach * 0.5, cy + dy * reach * 0.5,
-                              dx, dy, reach, 0.20, zz, zz + h * 0.14, kind)
-                out += box(cx + dx * reach - 0.11, cy + dy * reach - 0.11, zz + h * 0.14,
-                           cx + dx * reach + 0.11, cy + dy * reach + 0.11, zz + h * 0.30, kind)
+                              dx, dy, reach, 0.24, zz, zz + h * 0.16, kind)
+                out += box(cx + dx * reach - 0.13, cy + dy * reach - 0.13, zz + h * 0.16,
+                           cx + dx * reach + 0.13, cy + dy * reach + 0.13, zz + h * 0.34, kind)
         _PART[0] = _prev
         return out
 
@@ -971,15 +971,19 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
     def _ez(x, y):
         if not lift:
             return eave_z
+        # 翼角起翘：越靠近角越陡；用 1.25 次方让起翘沿檐口铺开、角部更明显
         t = min(1.0, (abs(x) / _AX) * (abs(y) / _AY))
-        return eave_z + lift * (t ** 1.7)
+        return eave_z + lift * (t ** 1.25)
 
     # 主坡（前后各一片）：檐口→山花底→脊端→对侧脊端→对侧山花底→檐口
     for sgn in (-1, 1):
         y = yh * sgn
         yb = BG * sgn
-        main = [(A0, y, _ez(A0, y)), (XG0, yb, HS), (XG0, 0.0, ridge_z),
-                (XG1, 0.0, ridge_z), (XG1, yb, HS), (A1, y, _ez(A1, y))]
+        # 檐口边按 9 点采样，跟 _ez 的起翘曲线一致（否则线和面会错开一条"翘边"）
+        _nb = 8
+        _ev = [(A1 - (A1 - A0) * k / _nb, y) for k in range(_nb + 1)]
+        main = [(x, yy, _ez(x, yy)) for (x, yy) in _ev] + \
+               [(XG0, yb, HS), (XG0, 0.0, ridge_z), (XG1, 0.0, ridge_z), (XG1, yb, HS)]
         faces.append(_F(main, kind, alpha=_ral(0, sgn)))
         nt = max(3, int((A1 - A0) / 0.36))
         for j in range(1, nt):
@@ -995,7 +999,9 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
     for sgn in (-1, 1):
         xe = A1 if sgn > 0 else A0
         xi = XG1 if sgn > 0 else XG0
-        q = [(xe, -yh, _ez(xe, -yh)), (xe, yh, _ez(xe, yh)), (xi, BG, HS), (xi, -BG, HS)]
+        _nb2 = 6
+        _sv = [(-yh + 2.0 * yh * k / _nb2) for k in range(_nb2 + 1)]
+        q = [(xe, yy, _ez(xe, yy)) for yy in _sv] + [(xi, BG, HS), (xi, -BG, HS)]
         faces.append(_F(q, kind, alpha=_ral(0, sgn)))
         for i in range(1, 7):
             t = i / 7.0
