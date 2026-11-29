@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import structure_plate as SP
 
 W, H = 1800, 2400          # 竖版：高宽比 4:3
-TOP = int(H * 0.35)
+TOP_MAIN = int(H * 0.35)
+TOP_V2 = int(H * 0.25)
 NOTE_W = int(W * 0.43)
 
 
@@ -41,8 +42,12 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--layers', type=int, default=4)
     ap.add_argument('--gap', type=float, default=0.0, help='层间抬升（模型单位）；0=自动')
+    ap.add_argument('--v2', action='store_true', help='版式 v2：照片压小、左轴改刻度、去缩略图、加传力箭头与比例尺')
     a = ap.parse_args()
     job = json.load(open(a.json, encoding='utf-8'))
+    global TOP
+    if a.v2:
+        TOP = TOP_V2
     model = SP.BUILDERS[job['family']](job.get('params', {}))
 
     faces = [f for f in model['faces']]
@@ -82,11 +87,23 @@ def main():
 
     notes_top_index = list(range(n))[::-1]   # 说明顺序：屋顶在上
     ex_f, ex_l = [], []
+    # 四层明度阶梯：台基最浅 → 屋顶最饱和（v2 才用）
+    _TINT = [1.10, 1.04, 1.00, 0.97][:n]
+
+    def _tint(f, k):
+        q, kind, meta = SP._fs(f)
+        m2 = dict(meta)
+        fl = m2.get('fill')
+        if isinstance(fl, (tuple, list)) and len(fl) == 3 and k != 1.0:
+            m2['fill'] = tuple(max(0, min(255, int(c * k))) for c in fl)
+        return (q, kind, m2)
+
     for i in range(n):
         dz = i * gap
         if i == n - 1:
             dz += gap * 0.75          # 屋顶与斗栱之间再多留一道缝
-        ex_f += [shift_face(f, dz) for f in bands[i]]
+        _k = _TINT[i] if a.v2 else 1.0
+        ex_f += [_tint(shift_face(f, dz), _k) for f in bands[i]]
         ex_l += [shift_line(ln, dz) for ln in lbands[i]]
 
     cv = SP.Canvas(W, H)
@@ -114,13 +131,35 @@ def main():
     ax = SP.Axo(k=k, zk=float(job.get('z_ratio', 0.95)), ox=ox, oy=oy)
     SP.draw_model(cv, model2, ax)
 
+    # ── v2：一条贯通四层的荷载箭头（放在主图右侧、编号轴的反侧）
+    if a.v2:
+        pts_all = [p for f in ex_f for p in SP._fs(f)[0]]
+        ys_all2 = [ax.pt(q)[1] for q in pts_all]
+        _axx = x1 - int(24 * ts)
+        _y1, _y2 = min(ys_all2) + int(16 * ts), max(ys_all2) - int(20 * ts)
+        cv.line([(_axx, _y1), (_axx, _y2 - int(16 * ts))], SP.ACCENT_MID, 2.0)
+        cv.poly([(_axx, _y2), (_axx - int(8 * ts), _y2 - int(18 * ts)),
+                 (_axx + int(8 * ts), _y2 - int(18 * ts))], fill=SP.ACCENT_MID)
+        cv.text(_axx, _y1 - int(30 * ts), '荷载', SP.font('hei', F(28)), SP.ACCENT, anchor='mm')
+
+    # ── v2：2 m 比例尺
+    if a.v2:
+        _sx, _sy = x0 + int(6 * ts), H - int(96 * ts)
+        _L = 2.0 * k
+        cv.line([(_sx, _sy), (_sx + _L, _sy)], SP.INK, 2.0)
+        cv.line([(_sx, _sy - int(6 * ts)), (_sx, _sy + int(6 * ts))], SP.INK, 1.6)
+        cv.line([(_sx + _L, _sy - int(6 * ts)), (_sx + _L, _sy + int(6 * ts))], SP.INK, 1.6)
+        cv.text(_sx, _sy + int(20 * ts), '0', SP.font('num', F(24)), SP.INK3, anchor='lt')
+        cv.text(_sx + _L, _sy + int(20 * ts), '2 m', SP.font('num', F(24)), SP.INK3, anchor='rt')
+
     # ── 各层编号轴（左侧竖向虚线 + 每层短引线）──────────────────
     if job.get('layerAxis', True):
         ax_x = x0 + int(18 * ts)
         px = [(p[0], p[1], p[2]) for f in ex_f for p in SP._fs(f)[0]]
         ys_all = [ax.pt(q)[1] for q in px]
-        cv.dash([(ax_x, min(ys_all) - int(10 * ts)), (ax_x, max(ys_all) + int(10 * ts))],
-                SP.INK3, 1.0, 6, 5, 190)
+        if not a.v2:
+            cv.dash([(ax_x, min(ys_all) - int(10 * ts)), (ax_x, max(ys_all) + int(10 * ts))],
+                    SP.INK3, 1.0, 6, 5, 190)
         cx = sum(q[0] for q in px) / float(len(px))
         cy = sum(q[1] for q in px) / float(len(px))
         for i in range(n):
@@ -131,7 +170,11 @@ def main():
             zc_i = zmin + (i + 0.5) * step + i * gap
             yy = ax.pt((cx, cy, zc_i))[1]
             lx = min(ax.pt(q)[0] for f in band for q in SP._fs(f)[0])
-            cv.dash([(ax_x, yy), (lx - int(6 * ts), yy)], SP.INK4, 0.9, 4, 4, 170)
+            if a.v2:
+                # 只画一小段刻度，不拉贯穿引线
+                cv.line([(ax_x + int(16 * ts), yy), (ax_x + int(46 * ts), yy)], SP.INK3, 1.0)
+            else:
+                cv.dash([(ax_x, yy), (lx - int(6 * ts), yy)], SP.INK4, 0.9, 4, 4, 170)
             _r = int(25 * ts)
             cv.ellipse(ax_x, yy, _r, _r, fill=SP.PAPER, outline=SP.ACCENT_MID, lw=1.3)
             cv.text(ax_x, yy, '%02d' % (i + 1), SP.font('num', F(30)), SP.ACCENT, anchor='mm')
@@ -142,6 +185,8 @@ def main():
     f_no = SP.font('num', F(46))
     f_hd = SP.font('hei', F(50))
     f_note = SP.font('hei', F(35))
+    f_body2 = SP.font('hei', F(38) if a.v2 else F(35))
+    LH2 = int(52 * ts)
     f_sig = SP.font('num', F(38))
     f_sig2 = SP.font('hei', F(27))
 
@@ -172,7 +217,7 @@ def main():
           '屋面最重，荷载由梁架与斗拱接住。']),
         ('03', '斗拱 · 额枋',
          ['%s：柱头上层层叠斗、逐跳出跳。' % brk_name,
-          '出跳越远、层数越多，等级越高；荷载在此收拢，再交给柱子。']),
+          '出跳越远、等级越高；荷载在此收拢，再交给柱子。']),
         ('02', '柱网 · 墙体',
          ['%s落在%s柱础上，柱间以额枋相连。' % (shaft, col_base),
           '%s开在当心间与梢间；柱承重，墙只围护。' % win_name]),
@@ -192,7 +237,7 @@ def main():
     GAP = int(44 * ts)                    # 条目间距
     th = int(118 * ts)
     tw = int(th * 1.42)
-    tw_txt = nw - tw - int(20 * ts)
+    tw_txt = (nw - int(24 * ts)) if a.v2 else (nw - tw - int(20 * ts))
 
     head_lines = SP._wrap(cv, summary, f_note, nw - int(34 * ts)) or [summary]
     head_lines = head_lines[:4]
@@ -205,7 +250,10 @@ def main():
 
     top_pad = int(18 * ts)
     head_h = int(104 * ts) + int(56 * ts) + len(head_lines) * LH + int(64 * ts) + int(12 * ts)
-    ents_h = sum(max(th, int(64 * ts) + len(ls) * LH) for _, _, ls in blocks) + GAP * (len(blocks) - 1)
+    if a.v2:
+        ents_h = sum(int(72 * ts) + len(ls) * LH2 for _, _, ls in blocks) + GAP * (len(blocks) - 1)
+    else:
+        ents_h = sum(max(th, int(64 * ts) + len(ls) * LH) for _, _, ls in blocks) + GAP * (len(blocks) - 1)
     total = top_pad + head_h + ents_h + int(210 * ts) + seal
 
     avail = H - TOP - int(60 * ts)
@@ -220,6 +268,16 @@ def main():
     y += int(64 * ts)   # 副题(含总述)与第一条之间
 
     for i, (no, hd, ls) in enumerate(blocks):
+        if a.v2:
+            # 不放缩略图：编号 + 标题一行，正文直接铺开，字号再大两号
+            tx = nx
+            cv.text(tx, y + int(20 * ts), no, f_no, SP.ACCENT, anchor='lm')
+            cv.text(tx + int(56 * ts), y + int(20 * ts), hd, f_hd, SP.INK, anchor='lm')
+            yy = y + int(72 * ts)
+            for line in ls:
+                cv.text(tx, yy, line, f_body2, SP.INK2, anchor='lm'); yy += LH2
+            y = yy + GAP
+            continue
         m1 = dict(model, faces=bands[notes_top_index[i]], lines=lbands[notes_top_index[i]],
                   callouts=[], chain=[])
         u0, v0, u1, v1 = SP._uv_bbox(m1)
