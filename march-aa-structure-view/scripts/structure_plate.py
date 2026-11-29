@@ -1120,106 +1120,152 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
     HS = eave_z + (ridge_z - eave_z) * sh    # 山花底边标高
     A0, A1 = x0, x1
 
-    # 翼角起翘：只在四角抬起（t=1 于角点），坡面其余部分不动
+    # 屋面高程 z(x, y)：举折曲线 + 翼角起翘（两个方向各自衰减，坡面与撒头/山花共用同一函数，接缝不裂）
     _AX = max(abs(A0), abs(A1), 1e-6)
     _AY = max(abs(yh), 1e-6)
-    def _ez(x, y):
-        if not lift:
-            return eave_z
-        # 翼角起翘：越靠近角越陡；用 1.25 次方让起翘沿檐口铺开、角部更明显
-        t = min(1.0, (abs(x) / _AX) * (abs(y) / _AY))
-        return eave_z + lift * (t ** 2.6)
+    P = float(curve)
+    # sh 是「山花底边在总举高里的位置」，反解出对应的 s，再定 BG
+    _t1 = sh ** (1.0 / P)
+    BG = yh * (1.0 - _t1)
+    HS = eave_z + (ridge_z - eave_z) * sh
+    _D = ridge_z - eave_z
 
-    # 主坡（前后各一片）：按举折曲线分带 —— 檐口平缓、近脊陡，凹曲面
-    # 参数化：t=0 檐口线 [A0,A1]，t=_t1 山花底 [XG0,XG1]；z(t) = eave + (ridge-eave)·t^P
+    def _zof(sv, x, y):
+        """sv: 0=檐口 → 1=正脊；起翘按 |x| 与 |y| 双衰减，脊处归零。"""
+        z = eave_z + _D * (min(1.0, max(0.0, sv)) ** P)
+        if lift:
+            z += lift * (min(1.0, abs(x) / _AX) ** 2.6) * (min(1.0, abs(y) / _AY) ** 1.6)
+        return z
+
+    def _yof(sv):
+        return yh * (1.0 - sv)
+
+    def _xl(sv):
+        return A0 + (XG0 - A0) * (sv / _t1 if _t1 > 0 else 0.0)
+
+    def _xr(sv):
+        return A1 + (XG1 - A1) * (sv / _t1 if _t1 > 0 else 0.0)
+
     NB = max(2, int(bands))
+    _NS = 10                                  # 每条边采样点数（相邻带共用同一组点，才不会有缝）
+    _norm = BG
 
-    def _yt(t):
-        return yh + (BG - yh) * (t / _t1)
-
-    def _zslope(t):
-        return eave_z + (ridge_z - eave_z) * (t ** P)
-
-    def _xl(t):
-        return A0 + (XG0 - A0) * t
-
-    def _xr(t):
-        return A1 + (XG1 - A1) * t
-
-    _nb = 8
+    # 主坡（前后各一片）：s 从 0 到 _t1，x 由檐口宽度收到山花宽度
     for sgn in (-1, 1):
-        y = yh * sgn
         al = _ral(0, sgn)
         for i in range(NB):
-            t0, t1 = i / float(NB) * _t1, (i + 1) / float(NB) * _t1
-            if i == 0:
-                # 檐口边按 9 点采样，跟 _ez 的起翘曲线一致（否则线与面错开一条"翘边"）
-                low = [(A1 - (A1 - A0) * k / _nb, y,
-                        _ez(A1 - (A1 - A0) * k / _nb, y)) for k in range(_nb + 1)]
-            else:
-                low = [(_xr(t0), _yt(t0) * sgn, _zslope(t0)),
-                       (_xl(t0), _yt(t0) * sgn, _zslope(t0))]
-            up = [(_xl(t1), _yt(t1) * sgn, _zslope(t1)),
-                  (_xr(t1), _yt(t1) * sgn, _zslope(t1))]
-            faces.append(_F(tuple(low + up), kind, alpha=al, edge=0.0))
-        # 上段坡（山花底 → 正脊）：x 不再收缩，只在 y 方向收到脊
-        _nb2 = max(2, NB // 2 + 1)
+            s0, s1 = (i / float(NB)) * _t1, ((i + 1) / float(NB)) * _t1
+            low, up = [], []
+            for k in range(_NS + 1):
+                u = k / float(_NS)
+                x0 = _xl(s0) + (_xr(s0) - _xl(s0)) * u
+                x1 = _xl(s1) + (_xr(s1) - _xl(s1)) * u
+                low.append((x0, _yof(s0) * sgn, _zof(s0, x0, _yof(s0))))
+                up.append((x1, _yof(s1) * sgn, _zof(s1, x1, _yof(s1))))
+            faces.append(_F(tuple(low + up[::-1]), kind, alpha=al, edge=0.0))
+
+    # 上段坡（山花底 → 正脊）：x 不再收缩
+    _nb2 = max(2, NB // 2 + 1)
+    for sgn in (-1, 1):
+        al = _ral(0, sgn)
         for i in range(_nb2):
-            u0 = _t1 + (1.0 - _t1) * i / float(_nb2)
-            u1 = _t1 + (1.0 - _t1) * (i + 1) / float(_nb2)
-            y0 = BG + (0.0 - BG) * ((u0 - _t1) / (1.0 - _t1))
-            y1 = BG + (0.0 - BG) * ((u1 - _t1) / (1.0 - _t1))
-            z0 = _zslope(u0)
-            z1 = _zslope(u1)
-            faces.append(_F(((XG0, y0 * sgn, z0), (XG1, y0 * sgn, z0),
-                             (XG1, y1 * sgn, z1), (XG0, y1 * sgn, z1)), kind, alpha=al, edge=0.0))
-        # 瓦垄：沿举折曲线采样，x 在坡内按比例收缩
+            s0 = _t1 + (1.0 - _t1) * i / float(_nb2)
+            s1 = _t1 + (1.0 - _t1) * (i + 1) / float(_nb2)
+            low, up = [], []
+            for k in range(_NS + 1):
+                u = k / float(_NS)
+                x0 = XG0 + (XG1 - XG0) * u
+                low.append((x0, _yof(s0) * sgn, _zof(s0, x0, _yof(s0))))
+                up.append((x0, _yof(s1) * sgn, _zof(s1, x0, _yof(s1))))
+            faces.append(_F(tuple(low + up[::-1]), kind, alpha=al, edge=0.0))
+
+    # 瓦垄：沿同一条曲线采样，x 随坡收缩
+    for sgn in (-1, 1):
         nt = max(3, int((A1 - A0) / 0.36)) if ROOF_LINES else 0
         for j in range(1, nt):
             u = float(j) / nt
             pts = []
             for k in range(9):
-                t = k / 8.0 * _t1
-                _tt = t / _t1
-                xx = _xl(_tt) + (_xr(_tt) - _xl(_tt)) * u
-                pts.append((xx, _yt(t) * sgn, _zslope(t) + 0.012))
-            for k in range(len(pts) - 1):      # _line_parts 只吃两点线段，多点自己拆
+                sv = k / 8.0 * _t1
+                xx = _xl(sv) + (_xr(sv) - _xl(sv)) * u
+                pts.append((xx, _yof(sv) * sgn, _zof(sv, xx, _yof(sv)) + 0.012))
+            for k in range(len(pts) - 1):
                 lines.append((pts[k], pts[k + 1], ACCENT_SOFT, 0.5, None))
 
-    # 撒头：两端都画，远端压淡（否则屋面左端会缺口）
+    # 撒头：两端都画，远端压淡；外缘与主坡共用 z(x,y)
     for sgn in (-1, 1):
         xe = A1 if sgn > 0 else A0
         xi = XG1 if sgn > 0 else XG0
-        _nb2 = 6
-        _sv = [(-yh + 2.0 * yh * k / _nb2) for k in range(_nb2 + 1)]
-        q = [(xe, yy, _ez(xe, yy)) for yy in _sv] + [(xi, BG, HS), (xi, -BG, HS)]
-        faces.append(_F(q, kind, alpha=_ral(0, sgn)))
+        _nb3 = 8
+        _zb = _zof(_t1, xi, BG)
+        # 外缘（檐口线，跟着起翘走）
+        q = [(xe, -yh + 2.0 * yh * k / _nb3, 0.0) for k in range(_nb3 + 1)]
+        q = [(x_, y_, _zof(0.0, x_, y_)) for (x_, y_, _) in q]
+        # +y 侧戗脊：按主坡的曲线采样（主坡边界是曲线，直连会裂一道缝）
+        for k in range(1, _nb3 + 1):
+            sv = _t1 * k / float(_nb3)
+            xx = xe + (xi - xe) * (sv / _t1 if _t1 else 1.0)
+            yy = _yof(sv)
+            q.append((xx, yy, _zof(sv, xx, yy)))
+        # 山花底边：+BG → -BG
+        q.append((xi, -BG, _zb))
+        # -y 侧戗脊：回程
+        for k in range(_nb3 - 1, 0, -1):
+            sv = _t1 * k / float(_nb3)
+            xx = xe + (xi - xe) * (sv / _t1 if _t1 else 1.0)
+            yy = -_yof(sv)
+            q.append((xx, yy, _zof(sv, xx, yy)))
+        # 只填近端（+x）：远端撒头在屋脊背面，填了只会与屋面叠成一块红斑
+        if sgn > 0:
+            faces.append(_F(tuple(q), kind, alpha=_ral(0, sgn)))
         for i in range(1, 7):
             t = i / 7.0
             y0 = -yh + 2 * yh * t
-            lines.append((((xe, y0, _ez(xe, y0) + 0.012), (xi, y0 * BG / yh, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+            y1 = y0 * BG / yh
+            lines.append((((xe, y0, _zof(0.0, xe, y0) + 0.012),
+                           (xi, y1, _zof(_t1, xi, abs(y1)) + 0.012)), ACCENT_SOFT, 0.5, None))
         # 戗脊 + 檐口封边
-        lines.append((((xe, -yh, _ez(xe, -yh)), (xi, -BG, HS)), ACCENT_DEEP, 1.7, True))
-        lines.append((((xe, yh, _ez(xe, yh)), (xi, BG, HS)), ACCENT_DEEP, 1.7, True))
-        _ep = [(xe, -yh + 2.0 * yh * k / 8.0) for k in range(9)]
+        lines.append((((xe, -yh, _zof(0.0, xe, -yh)), (xi, -BG, _zb)), ACCENT_DEEP, 1.7, True))
+        lines.append((((xe, yh, _zof(0.0, xe, yh)), (xi, BG, _zb)), ACCENT_DEEP, 1.7, True))
+        _ep = [(-yh + 2.0 * yh * k / 8.0) for k in range(9)]
         for k in range(8):
             _a, _b = _ep[k], _ep[k + 1]
-            lines.append((((_a[0], _a[1], _ez(*_a)), (_b[0], _b[1], _ez(*_b))), ACCENT_DEEP, 2.0, True))
+            lines.append((((xe, _a, _zof(0.0, xe, _a)), (xe, _b, _zof(0.0, xe, _b))),
+                          ACCENT_DEEP, 2.0, True))
+        # 前 / 后长檐的檐口封边
+        for _sg in (-1, 1):
+            _pts = []
+            for k in range(9):
+                xx = A0 + (A1 - A0) * k / 8.0
+                yy = _sg * yh
+                _pts.append((xx, yy, _zof(0.0, xx, yy) + 0.006))
+            for k in range(len(_pts) - 1):
+                lines.append((_pts[k], _pts[k + 1], ACCENT_DEEP, 2.0, True))
 
-    # 山花 + 博风板 + 悬鱼：近端正常，远端极淡（只闭合屋面）
-    for gx in (XG1, XG0):
-        sgn = 1 if gx > 0 else -1
-        gA, gB = gx - 0.09 * sgn, gx + 0.09 * sgn
-        _ga = 170 if gx == XG1 else 42
-        faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)), 'mass', alpha=_ga, fill=(214, 168, 158)))
-        lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
-        faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
-                        'body', alpha=215))
-        lines.append((((gA, -BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
-        lines.append((((gA, BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
-        lines.append((((gx, -BG, HS), (gx, BG, HS)), INK, 1.7, True))
-        faces.append(_F(((gA - 0.02 * sgn, -0.16, HS + 0.42), (gA - 0.02 * sgn, 0.16, HS + 0.42),
-                         (gA - 0.02 * sgn, 0.0, HS + 0.10)), 'mass', alpha=215))
+    # 山花：只画**近端**（山花是实墙，本来就该不透明；远端是透过屋面的另一面，画了只会叠出深红）
+    gx = XG1 if XG1 > 0 else XG0          # 近端在 +x（本轴测里 +x 靠前）
+    sgn = 1 if gx > 0 else -1
+    gA, gB = gx - 0.09 * sgn, gx + 0.09 * sgn
+    # 山花：两面都要填（不填，屋面在这两个三角处就是两个洞 → 透出纸色像"缺角"）。
+    # 用与屋面同一色系（accent），近端实、远端淡；这样既不缺口也不出现异色斑块。
+    faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)),
+                    'mass', alpha=235, fill=(224, 200, 194)))
+    _gx2 = XG0 if gx == XG1 else XG1
+    faces.append(_F(((_gx2, -BG, HS), (_gx2, BG, HS), (_gx2, 0.0, ridge_z)),
+                    'mass', alpha=120, fill=(234, 216, 210)))
+    lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
+    faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
+                    'body', alpha=235, fill=(206, 176, 152)))
+    lines.append((((gA, -BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
+    lines.append((((gA, BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
+    lines.append((((gx, -BG, HS), (gx, BG, HS)), INK, 1.7, True))
+    faces.append(_F(((gA - 0.02 * sgn, -0.16, HS + 0.42), (gA - 0.02 * sgn, 0.16, HS + 0.42),
+                     (gA - 0.02 * sgn, 0.0, HS + 0.10)), 'mass', alpha=235, fill=(198, 150, 132)))
+    # 远端山花只留一条细线闭合轮廓（不填充、不画博风）
+    gx2 = XG0 if gx == XG1 else XG1
+    lines.append((((gx2, -BG, HS), (gx2, 0.0, ridge_z)), INK3, 1.2, True))
+    lines.append((((gx2, BG, HS), (gx2, 0.0, ridge_z)), INK3, 1.2, True))
+    lines.append((((gx2, -BG, HS), (gx2, BG, HS)), INK3, 1.2, True))
 
     lines.append((((XG0, 0.0, ridge_z), (XG1, 0.0, ridge_z)), INK, 2.0, True))
     return faces, lines
