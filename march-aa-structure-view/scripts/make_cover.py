@@ -40,7 +40,7 @@ TITLE_DY = 236          # 副行相对标题顶的偏移
 SUB_DY = 372
 
 C, S, ZK = 0.900, 0.455, 1.18   # 视角：低视角 + 垂直拉伸，宽高比 ≈1.34:1
-ROOF_ALPHA = 0.85
+ROOF_ALPHA = 1.0          # 与正稿一致：不额外压深
 GREY_ROOF = (205, 199, 190)
 SCREEN_FILL = (228, 222, 210)
 
@@ -99,7 +99,7 @@ def render_subject(model: dict, crop=None) -> Image.Image:
     img = cv.img.resize((Wr, Hr), Image.LANCZOS).convert('RGB')
     paper = np.array(PAPER, dtype=np.float32)
     a = np.asarray(img, dtype=np.float32) / paper
-    img = Image.fromarray((np.clip(a, 0, 1) ** 2.2 * paper).astype(np.uint8))
+    img = Image.fromarray((np.clip(a, 0, 1) ** 1.0 * paper).astype(np.uint8))
 
     arr = np.asarray(img)
     mask = (np.abs(arr.astype(int) - np.array(PAPER)).sum(axis=2) > 12)

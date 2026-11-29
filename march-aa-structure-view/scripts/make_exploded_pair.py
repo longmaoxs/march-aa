@@ -88,7 +88,7 @@ def main():
     notes_top_index = list(range(n))[::-1]   # 说明顺序：屋顶在上
     ex_f, ex_l = [], []
     # 四层明度阶梯：台基最浅 → 屋顶最饱和（v2 才用）
-    _TINT = [1.10, 1.04, 1.00, 0.97][:n]
+    _TINT = [1.0] * n     # 明度与正稿一致（不再做层间明度阶梯）
 
     def _tint(f, k):
         q, kind, meta = SP._fs(f)

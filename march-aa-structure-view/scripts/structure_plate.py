@@ -182,7 +182,8 @@ class Axo(object):
 
     def at(self, k=None, ox=None, oy=None):
         return Axo(self.k if k is None else k, self.zk,
-                   self.ox if ox is None else ox, self.oy if oy is None else oy)
+                   self.ox if ox is None else ox, self.oy if oy is None else oy,
+                   self.c, self.s)
 
 
 def _norm(a, b, c):
@@ -2921,7 +2922,7 @@ def render(job):
     if _vw0 == 'front':
         _bc, _bs, _bzk = 1.0, 0.0, 1.0
     else:
-        _bc, _bs, _bzk = 0.866, 0.5, float(job.get('z_ratio', 0.95))
+        _bc, _bs, _bzk = float(job.get('axo_c', 0.866)), float(job.get('axo_s', 0.5)), float(job.get('z_ratio', 0.95))
     umin, vmin, umax, vmax = _uv_bbox(model, _bzk, _bc, _bs)
     bw_all, bh_all = max(1e-6, umax - umin), max(1e-6, vmax - vmin)
     bmin, bmin2, bmax, bmax2 = _uv_bbox_focus(model, focus, _bzk, _bc, _bs)
@@ -2941,11 +2942,12 @@ def render(job):
     if vw == 'front':
         _zk, _vc, _vs = 1.0, 1.0, 0.0
     else:
-        _zk, _vc, _vs = float(job.get('z_ratio', 0.95)), 0.866, 0.5
+        _zk, _vc, _vs = float(job.get('z_ratio', 0.95)), float(job.get('axo_c', 0.866)), float(job.get('axo_s', 0.5))
     if vw == 'front':                      # 正立面：X=x、Y=−z，y 只参与深度排序
         ax = Axo(k=k, zk=1.0, ox=ox, oy=oy, c=1.0, s=0.0)
     else:
-        ax = Axo(k=k, zk=float(job.get('z_ratio', 0.95)), ox=ox, oy=oy)
+        ax = Axo(k=k, zk=float(job.get('z_ratio', 0.95)), ox=ox, oy=oy,
+                 c=float(job.get('axo_c', 0.866)), s=float(job.get('axo_s', 0.5)))
 
     # ── 模型先画（可以溢到页边），再擦掉家具区 ─────────────
     draw_model(cv, model, ax)
