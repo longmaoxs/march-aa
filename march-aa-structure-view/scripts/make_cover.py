@@ -129,6 +129,22 @@ def compose(subj: Image.Image, title: str, line: str, sub: str) -> Image.Image:
     d.text((MARGIN, y), title, font=font(TITLE_PX), fill=INK)
     d.text((MARGIN + 4, y + TITLE_DY), line, font=font(LINE_PX), fill=INK)
     d.text((MARGIN + 6, y + SUB_DY), sub, font=font(SUB_PX), fill=ACCENT)
+
+    # logo：与爆炸图/剖面同一套（右下角，图标贴右边界，文字在其左侧）
+    try:
+        mk = Image.open(os.path.join(ROOT, 'assets/brand/mark.png')).convert('RGBA')
+        seal = 74
+        mk = mk.resize((seal, seal), Image.LANCZOS)
+        R = W - MARGIN
+        lg_y = H - MARGIN - seal
+        im.paste(mk, (R - seal, lg_y), mk)
+        d.text((R - seal - 18, lg_y + seal // 2 - 16), 'march-aa',
+               font=font(30), fill=INK, anchor='rm')
+        d.text((R - seal - 18, lg_y + seal // 2 + 18),
+               '古建构造关系轴测 · structure view', font=font(20), fill=(150, 146, 140),
+               anchor='rm')
+    except Exception as e:
+        print('logo skipped:', e)
     return im
 
 

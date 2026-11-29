@@ -209,7 +209,7 @@ def main():
 
     _vert = H > W * 1.05                    # 竖版（4:3 竖幅）单独一套留白
     if _vert:
-        pad_l, pad_r, pad_t, pad_b = int(W * 0.12), int(W * 0.225), int(H * 0.11), int(H * 0.19)
+        pad_l, pad_r, pad_t, pad_b = int(W * 0.10), int(W * 0.20), int(H * 0.095), int(H * 0.175)
     else:
         pad_l, pad_r, pad_t = int(W * 0.115), int(W * 0.05), int(H * 0.16)
         pad_b = int(H * 0.16)
@@ -331,13 +331,24 @@ def main():
         uvs = list(pts3)
         if pn == '屋面':        # 薄壳：取最靠右、且偏下的点（檐口），不指脊
             u, v = max(uvs, key=lambda t: t[0] * 0.55 - t[1] * 0.45)
+        elif pn == '梁架':
+            # 梁架要指到「梁」上：取投影包围盒中心最近的点（中段梁身），
+            # 不能取最右（那是椽尾/檐口）也不能取最高（那是脊槫，会和屋面标注撞）
+            _cu = (max(t[0] for t in uvs) + min(t[0] for t in uvs)) * 0.5
+            _cv = (max(t[1] for t in uvs) + min(t[1] for t in uvs)) * 0.5
+            u, v = min(uvs, key=lambda t: ((t[0] - _cu) * 0.8) ** 2 + (t[1] - _cv) ** 2)
         elif pn == '柱身':      # 柱身：最右一列里取竖向中点，别标到柱脚（会和柱础混）
             _umax = max(t[0] for t in uvs); _umin = min(t[0] for t in uvs)
             _colm = [t for t in uvs if t[0] > _umax - (_umax - _umin) * 0.35]
             _vmid = (max(t[1] for t in _colm) + min(t[1] for t in _colm)) * 0.5
             u, v = min(_colm, key=lambda t: abs(t[1] - _vmid))
-        elif pn == '斗拱':      # 斗栱：取最右且最高的点（外跳出挑那一朵）
-            u, v = max(uvs, key=lambda t: t[0] * 0.6 - t[1] * 0.4)
+        elif pn == '斗拱':
+            # 斗栱：取最右一列里、竖向居中的点（落在那一朵斗栱的斗身/栱身上）
+            _umax = max(t[0] for t in uvs); _umin = min(t[0] for t in uvs)
+            _col = [t for t in uvs if t[0] > _umax - (_umax - _umin) * 0.28]
+            _vlo, _vhi = max(t[1] for t in _col), min(t[1] for t in _col)
+            _vmid = _vlo + (_vhi - _vlo) * 0.58     # 略偏上：落在斗栱身上而不是栌斗底
+            u, v = min(_col, key=lambda t: abs(t[1] - _vmid))
         else:
             u, v = max(uvs, key=lambda t: t[0])
         marks.append((oy + k * v, ox + k * u, txt))
@@ -371,22 +382,40 @@ def main():
     _bh = float(job.get('params', {}).get('bracket_h', 0.0)) * _colh
     _H = float(model.get('meta', {}).get('height', 0.0))
     dims = []
+    if _H > 0:
+        dims.append((0.0, _H, '%.2f' % _H, 0))
     if _colh > 0:
-        dims.append((_ph, _ph + _colh, '柱高 %.2f m' % _colh, 0))
+        dims.append((_ph, _ph + _colh, '%.2f' % _colh, 1))
     if _bh > 0:
-        dims.append((_ph + _colh, _ph + _colh + _bh, '斗栱 %.2f m' % _bh, 1))
-    xdim = int(W * 0.045) if _vert else (pad_l + int(W * 0.012))
-    f_dim = SP.font('hei', max(16, int(W * 0.0095)))
-    for z0_, z1_, txt, slot in ([] if _vert else dims):
+        dims.append((_ph + _colh, _ph + _colh + _bh, '%.2f' % _bh, 2))
+    xdim = int(W * 0.060) if _vert else (pad_l + int(W * 0.012))
+    f_dim = SP.font('hei', max(15, int(W * 0.0082)))
+    for z0_, z1_, txt, slot in dims:
         yy0, yy1 = zv(z0_), zv(z1_)
-        xx = xdim + slot * int(W * (0.055 if _vert else 0.062))
+        xx = xdim + slot * int(W * (0.028 if _vert else 0.062))
         dr.line([(xx, yy0), (xx, yy1)], fill=INK3, width=2)
         for yy in (yy0, yy1):
             dr.line([(xx - 9, yy), (xx + 9, yy)], fill=INK3, width=2)
-        if _vert:
-            dr.text((xx - 10, (yy0 + yy1) / 2), txt, font=f_dim, fill=INK3, anchor='rm')
+        if _vert:      # 竖版左边距窄：数字竖排在线的左侧
+            _yt = (yy0 + yy1) / 2
+            dr.text((xx - 9, _yt), txt, font=f_dim, fill=INK3, anchor='rm')
         else:
             dr.text((xx + 12, (yy0 + yy1) / 2), txt, font=f_dim, fill=INK3, anchor='lm')
+
+    # 2.7) 水平尺寸链：进深（本剖面横向就是进深方向）
+    _pv0 = job.get('params', {})
+    _dby = int(_pv0.get('depth_bays', 0) or 0)
+    _bayd = float(_pv0.get('bayd', 0) or 0)
+    if _dby and _bayd:
+        _hd = _dby * _bayd * 0.5
+        _ybase = zv(0.0) + int(H * 0.062)
+        _xa, _xb = ox + k * (-_hd), ox + k * (_hd)
+        dr.line([(_xa, _ybase), (_xb, _ybase)], fill=INK3, width=2)
+        for _x in (_xa, _xb):
+            dr.line([(_x, _ybase - 9), (_x, _ybase + 9)], fill=INK3, width=2)
+        dr.text(((_xa + _xb) / 2, _ybase + int(H * 0.020)),
+                '进深 %d 架 × %.2f m = %.2f m' % (_dby, _bayd, _dby * _bayd),
+                font=f_dim, fill=INK3, anchor='mm')
 
     # 3) 图面标注：轴名、标题、比例尺
     try:
@@ -411,26 +440,48 @@ def main():
     dr.text((sx, sy + 12), '0', font=f_n, fill=INK3)
     dr.text((sx + L - 30, sy + 12), '2 m', font=f_n, fill=INK3)
     if _vert:
-        dr.text((W - int(W * 0.055), H - int(H * 0.028)), 'march-aa · ' + a.scale,
-                font=f_s, fill=INK3, anchor='rm')
+        dr.text((W - int(W * 0.045), H - int(H * 0.145)), a.scale,
+                font=f_n, fill=INK3, anchor='rm')
+        pass
     else:
         dr.text((W - pad_r - 300, H - int(H * 0.072)), 'march-aa · ' + a.scale,
                 font=f_s, fill=INK3)
     if _H > 0:
         _pv = job.get('params', {})
-        _t1 = '通高 %.2f m  ·  柱高 %.2f m  ·  斗栱 %.2f m' % (_H, _colh, _bh) \
-            if _vert else ('通高 %.2f m' % _H)
-        _t2 = ''
-        if _pv.get('bays') and _pv.get('bay'):
-            _t2 += '面阔 %d 间 × %.2f m' % (int(_pv['bays']), _pv['bay'])
-        if _pv.get('depth_bays') and _pv.get('bayd'):
-            _t2 += ('　' if _t2 else '') + '进深 %d 架 × %.2f m' % (int(_pv['depth_bays']), _pv['bayd'])
         if _vert:
-            dr.text((pad_l, H - int(H * 0.128)), _t1, font=f_s, fill=INK3)
-            if _t2:
-                dr.text((pad_l, H - int(H * 0.092)), _t2, font=f_s, fill=INK3)
+            # 图上已标：通高 / 柱高 / 斗栱高（左）与进深（下）。这里只补量不到的「面阔」+ 单位
+            if _pv.get('bays') and _pv.get('bay'):
+                dr.text((pad_l, H - int(H * 0.128)),
+                        '面阔 %d 间 × %.2f m（垂直纸面，图中量不到）'
+                        % (int(_pv['bays']), float(_pv['bay'])),
+                        font=f_s, fill=INK3)
+            dr.text((pad_l, H - int(H * 0.092)), '单位 m　·　横剖面切于 x=0，向 +x 看',
+                    font=f_s, fill=INK3)
         else:
-            dr.text((sx + L + 110, sy + 14), _t1 + ('　' + _t2 if _t2 else ''), font=f_s, fill=INK3)
+            _t = '通高 %.2f m' % _H
+            if _pv.get('bays') and _pv.get('bay'):
+                _t += '　面阔 %d 间 × %.2f m' % (int(_pv['bays']), _pv['bay'])
+            if _pv.get('depth_bays') and _pv.get('bayd'):
+                _t += '　进深 %d 架 × %.2f m' % (int(_pv['depth_bays']), _pv['bayd'])
+            dr.text((sx + L + 110, sy + 14), _t, font=f_s, fill=INK3)
+
+    # logo：与爆炸图同一套（右对齐，图标贴右边界）
+    try:
+        _mk = Image.open(str(Path(__file__).resolve().parent.parent /
+                             'assets/brand/mark.png')).convert('RGBA')
+        _seal = int(W * 0.030)
+        _S2 = img.width / float(W)
+        _mk = _mk.resize((int(_seal * _S2), int(_seal * _S2)), Image.LANCZOS)
+        _lgx, _lgy = W - int(W * 0.045) - _seal, H - int(H * 0.175) - _seal
+        img.paste(_mk, (int(_lgx * _S2), int(_lgy * _S2)), _mk)
+        _dr2 = ImageDraw.Draw(img)
+        _dr2.text((_lgx - int(W * 0.012), _lgy + _seal * 0.34), 'march-aa',
+                  font=SP.font('hei', max(16, int(W * 0.0125))), fill=INK, anchor='rm')
+        _dr2.text((_lgx - int(W * 0.012), _lgy + _seal * 0.86),
+                  '古建构造关系轴测 · structure view',
+                  font=SP.font('hei', max(13, int(W * 0.0092))), fill=INK3, anchor='rm')
+    except Exception as _e:
+        print('logo skipped:', _e)
 
     img.save(a.out)
     print('saved:', a.out, img.size)

@@ -156,7 +156,9 @@ def main():
     _ey = float(job.get('explodeY', 0.5)) if not a.v2 else float(job.get('explodeYv2', 0.24))
     oy = y0 - k * vmin + ((y1 - y0) - k * bh) * _ey
     ax = SP.Axo(k=k, zk=float(job.get('z_ratio', 0.95)), ox=ox, oy=oy)
-    SP.draw_model(cv, model2, ax)
+    # 爆炸图的画布比结构图小，线宽是像素单位 → 不缩就会显得又粗又黑；按比例调细
+    _lw = float(job.get('explodedLineW', 0.50))
+    SP.draw_model(cv, model2, ax, lw=_lw)
 
     # ── v2：2 m 比例尺
     if a.v2:
@@ -304,7 +306,7 @@ def main():
         ax2 = SP.Axo(k=k2, zk=float(job.get('z_ratio', 0.95)),
                      ox=-k2 * u0 + (tw - k2 * w_) * 0.5,
                      oy=-k2 * v0 + (th - k2 * h_) * 0.5)
-        mini = SP.Canvas(tw, th); SP.draw_model(mini, m1, ax2)
+        mini = SP.Canvas(tw, th); SP.draw_model(mini, m1, ax2, lw=0.7)
         _S = _SC(cv)
         thumb = mini.img.resize((int(tw * _S), int(th * _S)), Image.LANCZOS).convert('RGB')
         cv.img.paste(thumb, (int(nx * _S), int((y + int(6 * ts)) * _S)))

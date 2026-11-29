@@ -1443,7 +1443,7 @@ def _runs(a, b, ax, buf, sc, n=12, tol=0.10):
     return out
 
 
-def draw_model(cv, model, ax):
+def draw_model(cv, model, ax, lw=1.0):
     """面 + 线同一条深度序列（远→近），线做逐段可见性判定。"""
     faces = model.get('faces', [])
     lines = model.get('lines', [])
@@ -1473,7 +1473,7 @@ def draw_model(cv, model, ax):
                 a3 = quad[i2]
                 b3 = quad[(i2 + 1) % len(quad)]
                 items.append((depth + 0.05, (a3, b3), 'line',
-                              {'col': meta.get('edge_color', INK), 'w': ew_, 'key': None}))
+                              {'col': meta.get('edge_color', INK), 'w': ew_ * lw, 'key': None}))
     for e in lines:
         seg, col, w, key = _line_parts(e)
         depth = sum(p[0] + p[1] + p[2] for p in seg) / float(len(seg))
@@ -1482,7 +1482,7 @@ def draw_model(cv, model, ax):
 
     for depth, pts2, kind, meta in items:
         if kind == 'line':
-            _draw_seg(cv, pts2, ax, buf, sc, meta['col'], meta['w'], meta['key'])
+            _draw_seg(cv, pts2, ax, buf, sc, meta['col'], meta['w'] * lw, meta['key'])
             continue
         n = meta.get('n') or (0, 0, 1)
         if kind == 'body' and n[0] * VIEW[0] + n[1] * VIEW[1] + n[2] * VIEW[2] < -0.02:
