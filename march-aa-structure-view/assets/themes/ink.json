@@ -1,0 +1,22 @@
+{
+  "name": "ink",
+  "label": "素墨——去掉朱红，全部墨色层次（适合论文黑白印刷）",
+  "paper": "#ffffff",
+  "ink": "#111417",
+  "ink2": "#4a5157",
+  "ink3": "#8b9196",
+  "ink4": "#b6babd",
+  "wire": "#9aa0a4",
+  "body_top": "#ffffff",
+  "body_side": "#fbfbfb",
+  "body_side2": "#f7f7f7",
+  "body_bot": "#eeeeec",
+  "screen": "#f5f5f3",
+  "mass": "#e6e6e3",
+  "accent": "#3f464c",
+  "accent_deep": "#22272b",
+  "accent_mid": "#6d747a",
+  "accent_soft": "#9aa0a4",
+  "fill_body": 30,
+  "fill_acc": 26
+}

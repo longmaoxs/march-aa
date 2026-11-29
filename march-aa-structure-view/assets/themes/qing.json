@@ -1,0 +1,22 @@
+{
+  "name": "qing",
+  "label": "青灰——冷色纸、石青强调（适合夜景/水墨感排版）",
+  "paper": "#f6f8f8",
+  "ink": "#1d2a2e",
+  "ink2": "#4c5c61",
+  "ink3": "#8d9ca0",
+  "ink4": "#b7c2c5",
+  "wire": "#93a1a4",
+  "body_top": "#fbfdfd",
+  "body_side": "#f7faf9",
+  "body_side2": "#f3f7f6",
+  "body_bot": "#e7eeee",
+  "screen": "#f1f5f4",
+  "mass": "#dfe7e6",
+  "accent": "#2f6b70",
+  "accent_deep": "#1f4d52",
+  "accent_mid": "#5d9296",
+  "accent_soft": "#8fb4b6",
+  "fill_body": 30,
+  "fill_acc": 28
+}

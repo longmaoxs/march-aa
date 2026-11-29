@@ -1,0 +1,22 @@
+{
+  "name": "default",
+  "label": "纸本藏青（默认）——纸色 + 墨线 + 朱红一点",
+  "paper": "#faf9f6",
+  "ink": "#262a2e",
+  "ink2": "#586167",
+  "ink3": "#989da0",
+  "ink4": "#bcc0c2",
+  "wire": "#92979b",
+  "body_top": "#fdfdfc",
+  "body_side": "#fafaf8",
+  "body_side2": "#f7f7f5",
+  "body_bot": "#ededeb",
+  "screen": "#f6f4ee",
+  "mass": "#e5e4e0",
+  "accent": "#ae342f",
+  "accent_deep": "#922622",
+  "accent_mid": "#bc645e",
+  "accent_soft": "#cb807a",
+  "fill_body": 30,
+  "fill_acc": 30
+}

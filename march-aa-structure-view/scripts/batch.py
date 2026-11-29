@@ -58,6 +58,9 @@ def main():
                 photo = cand
 
         jobs = []
+        if 'svg' not in skip:
+            jobs.append(('svg', ['scripts/to_svg.py', '--json', jf,
+                                 '--out', os.path.join(a.out, name + '.svg')]))
         if 'plate' not in skip:
             jobs.append(('plate', ['scripts/structure_plate.py', '--json', jf,
                                    '--out', os.path.join(a.out, name + '_plate.png')]))

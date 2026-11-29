@@ -169,6 +169,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--json', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--theme', default=None, help='配色主题（assets/themes/*.json）')
     ap.add_argument('--axis', default='y', choices=['x', 'y'])
     ap.add_argument('--at', type=float, default=0.0)
     ap.add_argument('--size', default='2400x1700')
@@ -180,6 +181,7 @@ def main():
 
     W, H = [int(v) for v in a.size.lower().split('x')]
     job = json.load(open(a.json, encoding='utf-8'))
+    SP.load_theme(SP.theme_path(getattr(a, 'theme', None) or job.get('theme', 'default')))
     model = SP.BUILDERS[job['family']](job.get('params', {}))
 
     faces = model['faces']

@@ -40,11 +40,13 @@ def main():
     ap.add_argument('--json', required=True)
     ap.add_argument('--photo', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--theme', default=None, help='配色主题（assets/themes/*.json）')
     ap.add_argument('--layers', type=int, default=4)
     ap.add_argument('--gap', type=float, default=0.0, help='层间抬升（模型单位）；0=自动')
     ap.add_argument('--v2', action='store_true', help='版式 v2：照片压小、左轴改刻度、去缩略图、加传力箭头与比例尺')
     a = ap.parse_args()
     job = json.load(open(a.json, encoding='utf-8'))
+    SP.load_theme(SP.theme_path(getattr(a, 'theme', None) or job.get('theme', 'default')))
     global TOP
     if a.v2:
         TOP = TOP_V2

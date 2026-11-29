@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>把一张古建照片，变成一张能讲清「它怎么站住」的透明构造图</b><br>
-  <sub>v0.8.0 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
+  <sub>v0.8.1 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
 </p>
 
 ---
@@ -249,7 +249,8 @@ python scripts/structure_plate.py --json draft.json --out out/x.png
 | 19 | 侧脚 / 生起公式、举折 `curve=P` 与推山 |
 | 20 | 构造层 `layer` 表、构件拓扑 `graph_from_faces`、传力链 `auto_chain` |
 | 21 | 剖切算法（Sutherland–Hodgman + 掩膜泛洪 + 剖面线） |
-| 22 | 批量出图 `batch.py`（五种图 × 全量样本，失败不中断） |
+| 22 | 分层 SVG `to_svg.py`（按构造层分组，可进 Illustrator / CAD） |
+| 23 | 批量出图 `batch.py`（六种图 × 全量样本，失败不中断） |
 | 23 | **屋面高程一个函数管到底**（举折 + 起翘 + 撒头同曲线，接缝不裂） |
 | 24 | **脊饰鳍面在 x-z**（鸱尾/鸱吻/正吻的朝向与厚度） |
 | 25 | **剖面标注锚点**（五类构件各自的取点规则、无折角的引线） |
@@ -298,7 +299,9 @@ python scripts/section.py --json assets/samples/nanchansi.json --axis x --at 0 \
 ## 一次跑完全部样本
 
 ```bash
-python scripts/batch.py --out out/batch            # 全量：66 项（结构图 20 / 首图 20 / 剖面 12×2 / 爆炸 2）
+python scripts/to_svg.py --json assets/samples/nanchansi.json --out out/x.svg   # 分层矢量
+python scripts/structure_plate.py --json assets/samples/nanchansi.json --out out/x.png --theme ink --counts
+python scripts/batch.py --out out/batch            # 全量：86 项（结构图 20 / 首图 20 / 剖面 12×2 / 爆炸 2 / SVG 20）
 python scripts/batch.py --only nanchansi,sansheng  # 只跑两个
 python scripts/batch.py --skip exploded,section    # 跳过某几种
 ```
@@ -319,7 +322,8 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 │   ├── make_cover.py         # 小红书首图（按 references/cover-style.md 出 1080×1440）
 │   ├── make_exploded_pair.py # 照片 + 分层爆炸双栏（按构造层切）
 │   ├── section.py            # 剖面图（真实剖切 + 剖面线 + 构件标注 + 尺寸链）
-│   ├── batch.py              # 批量出图（五种图 × 全部样本）
+│   ├── to_svg.py             # 分层 SVG（<g> 按构造层，带 data-part / data-id）
+│   ├── batch.py              # 批量出图（六种图 × 全部样本）
 │   ├── check.py              # 回归：20 个样本全渲一遍，逐条断言
 │   ├── analyze_photo.py      # 照片测量（只量尺，不下结论）
 │   ├── fit_callouts.py       # 编号坐标反算（按真实绘制顺序的可见像素）
@@ -341,11 +345,12 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 ├── assets/
 │   ├── samples/              # 20 个可跑的 job.json
 │   ├── brand/                # logo（svg / png）
+│   ├── themes/               # 配色 token（default / ink / qing）
 │   └── fonts/                # 霞鹜文楷（OFL，不进仓库；fetch_font.py 按需拉）
 └── out/                      # 本地出图（已 gitignore，不进仓库）
 ```
 
-## 现在做到哪了（v0.8.0）
+## 现在做到哪了（v0.8.1）
 
 一句话：**给一张古建筑照片、几个尺寸，出一套能发的图**——构造关系轴测 / 首图 / 爆炸图 / 剖面图，
 全部由参数化几何生成，不生成 AI 图，构件是矢量面片而不是贴图。
@@ -461,7 +466,7 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 
 | 技能 | 做什么 | 状态 |
 |---|---|---|
-| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.8.0 |
+| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.8.1 |
 | `march-aa-exploded-plate` | 分层爆炸图 | v1.1 |
 
 ## 许可

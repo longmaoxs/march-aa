@@ -155,11 +155,13 @@ def main() -> None:
     ap.add_argument('--line', default='', help='带数字的第二行')
     ap.add_argument('--sub', default='', help='地点 · 朝代 · 城市')
     ap.add_argument('--out', required=True)
+    ap.add_argument('--theme', default=None, help='配色主题（assets/themes/*.json）')
     ap.add_argument('--opaque', action='store_true', help='同时出实心版')
     ap.add_argument('--crop', default='', help='x0,y0,x1,y1 局部取景（源图像素）')
     args = ap.parse_args()
 
     job = json.load(open(args.json, encoding='utf-8'))
+    SP.load_theme(SP.theme_path(getattr(args, 'theme', None) or job.get('theme', 'default')))
     _cv = job.get('cover') or {}          # 样本自带封面文案，省得每次手打
     line = args.line or _cv.get('line') or f'{job.get("title", "")}'
     if not args.sub:

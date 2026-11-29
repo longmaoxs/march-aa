@@ -1,3 +1,24 @@
+## v0.8.1（2026-11-29）· 第一批能力：配色 token / 构件 id / 分层 SVG / 构件计数
+
+> 对应 `references/capability-plan.md` 第一段的第 1–4 项。全部是"加能力、不动几何"的活，
+> `check.py` 20/20 不变。
+
+- **C0 主题 token**：颜色从写死常量变成 `assets/themes/*.json`（`default` 纸本 / `ink` 素墨 /
+  `qing` 青灰）。`load_theme()` 直接改模块全局，所有脚本读同一个主题；
+  `structure_plate.py --theme ink`、`--list-themes`。位图 logo 不跟着换色（已知）。
+- **H3 构件 id**：每个面带稳定 `id`，形如 `斗拱@3#7`（构件名@构造层#序号）；
+  `reset_ids()` 在 `build_model()` 开头清空，保证同一 job 出同一套 id。
+- **A4 构件计数**：`count_parts()` 用"同 part 包围盒并查集"数实例数（不是面数）；
+  `structure_plate.py --counts` 打印分图层清单。南禅寺实测：
+  柱身 16 · 柱础 16 · 斗拱 **12 朵** · 梁架 **4 榀** · 台基 2 · 额枋 2 · 门窗 2 · 墙体 1 · 屋面 1 · 正脊 1。
+- **H1 分层 SVG**：新增 `scripts/to_svg.py`，模型直出矢量（不栅格化），
+  按构造层分 `<g id="l3-puzuo" data-layer="3">`，元素带 `data-part` / `data-id`；
+  `--group layer|part|none`。南禅寺 2400×3200：2104 面 / 11249 段线 / 3.4 MB。
+  `batch.py` 增加 `svg` 一项。
+
+**顺带修**：`build_model(job)` 成为唯一建模入口（清 id → 建模 → 补 graph/counts →
+应用 `callout_xy`），`render()` 与 `render_subject()` 都走它，避免两处行为漂移。
+
 ## v0.8.0（2026-11-29）· 对外发布版
 
 > 这是 **v0.7.0 之后的第一个对外发布版本**。中间的 0.8.1–0.8.4 与 0.9.0–0.9.5

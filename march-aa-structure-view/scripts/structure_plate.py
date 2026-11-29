@@ -48,6 +48,62 @@ VIEW = (0.57735, 0.57735, 0.57735)
 _KIND_W = {'body': 1.0, 'screen': 0.8, 'accent': 1.2}
 
 
+# ------------------------------------------------------------------ 主题（C0）
+
+# 颜色不再是"写死的常量"，而是一份可替换的 token：
+#   assets/themes/<name>.json → load_theme() 直接改本模块的全局量
+# 这样同一座建筑能一条命令切配色（纸本 / 素墨 / 青灰…），
+# 也才有可能做「按传力角色上色」的体系图（C1）。
+_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_THEME_DIR = os.path.join(_HERE, 'assets', 'themes')
+
+# token 名 → 模块全局名
+_THEME_MAP = {
+    'paper': 'PAPER', 'ink': 'INK', 'ink2': 'INK2', 'ink3': 'INK3', 'ink4': 'INK4',
+    'wire': 'WIRE', 'body_top': 'BODY_TOP', 'body_side': 'BODY_SIDE',
+    'body_side2': 'BODY_SIDE2', 'body_bot': 'BODY_BOT', 'screen': 'SCREEN',
+    'mass': 'MASS', 'accent': 'ACCENT', 'accent_deep': 'ACCENT_DEEP',
+    'accent_mid': 'ACCENT_MID', 'accent_soft': 'ACCENT_SOFT',
+    'fill_body': 'FILL_BODY', 'fill_acc': 'FILL_ACC',
+}
+
+
+def _hex2rgb(s):
+    s = s.lstrip('#')
+    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+
+def theme_path(spec):
+    if not spec:
+        return None
+    if spec.endswith('.json'):
+        return spec if os.path.isabs(spec) else os.path.join(_HERE, spec)
+    return os.path.join(_THEME_DIR, spec + '.json')
+
+
+def load_theme(spec=None):
+    """按名字或路径载入主题，返回生效的主题 dict；None = 保持现状。"""
+    import json
+    path = theme_path(spec)
+    if not path:
+        return None
+    if not os.path.exists(path):
+        raise SystemExit('主题不存在：%s（可用：%s）' % (spec, ', '.join(list_themes())))
+    th = json.load(open(path, encoding='utf-8'))
+    for k, gname in _THEME_MAP.items():
+        if k not in th:
+            continue
+        v = th[k]
+        globals()[gname] = _hex2rgb(v) if isinstance(v, str) else v
+    return th
+
+
+def list_themes():
+    if not os.path.isdir(_THEME_DIR):
+        return []
+    return sorted(f[:-5] for f in os.listdir(_THEME_DIR) if f.endswith('.json'))
+
+
 # ------------------------------------------------------------------ 字体
 
 FONT_CANDIDATES = {
@@ -66,7 +122,6 @@ FONT_CANDIDATES = {
             '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'],
 }
 _FONTS = {}
-_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _pick_font(kind):
@@ -222,6 +277,14 @@ _LAYER = {
 }
 
 
+_IDC = {}
+
+
+def reset_ids():
+    """每座建筑重建前清空构件编号，保证同一 job 出同一套 id。"""
+    _IDC.clear()
+
+
 def part(name):
     """设定当前正在生成的构件名，随后 _F 生成的面都会带上它。"""
     _PART[0] = name
@@ -236,6 +299,11 @@ def _F(quad, kind='body', **kw):
         _ly = _LAYER.get(_PART[0])
         if _ly and 'layer' not in meta:
             meta['layer'] = _ly
+    if _PART[0]:
+        # 构件级稳定 id：<构件名>@<构造层>#<序号>，SVG/DXF/JSON 三处共用（H3）
+        _IDC[_PART[0]] = _IDC.get(_PART[0], 0) + 1
+        meta.setdefault('id', '%s@%s#%d' % (
+            _PART[0], _LAYER.get(_PART[0], 0), _IDC[_PART[0]]))
     return (tuple(quad), kind, meta)
 
 
@@ -2990,6 +3058,81 @@ BUILDERS = {'ting': build_ting, 'lang': build_lang, 'dian': build_dian,
             'lou': build_lou, 'ta': build_ta, 'men': build_men, 'qiao': build_qiao, 'qiao5': build_qiao5}
 
 
+def count_parts(faces, eps=0.03):
+    """按「同名构件在空间上是否相连」数实例数（A4）。
+
+    一个构件（一朵铺作、一根柱）由许多面组成，这些面互相贴在一起；
+    不同实例之间有缝。所以：同 part 的面按包围盒相交（容差 eps）做并查集，
+    连通块数 = 实例数。台基/屋面天然是一整块，会算成 1。
+    """
+    from collections import defaultdict
+    by = defaultdict(list)
+    for f in faces:
+        q, kind, m = _fs(f)
+        pn = m.get('part')
+        if not pn or len(q) < 3:
+            continue
+        xs = [p[0] for p in q]
+        ys = [p[1] for p in q]
+        zs = [p[2] for p in q]
+        by[pn].append((min(xs) - eps, min(ys) - eps, min(zs) - eps,
+                       max(xs) + eps, max(ys) + eps, max(zs) + eps))
+    out = {}
+    for pn, boxes in by.items():
+        n = len(boxes)
+        par = list(range(n))
+
+        def find(a):
+            while par[a] != a:
+                par[a] = par[par[a]]
+                a = par[a]
+            return a
+
+        def hit(a, b):
+            return not (a[3] < b[0] or b[3] < a[0] or a[4] < b[1] or
+                        b[4] < a[1] or a[5] < b[2] or b[5] < a[2])
+        for i in range(n):
+            for j in range(i + 1, n):
+                if hit(boxes[i], boxes[j]):
+                    ri, rj = find(i), find(j)
+                    if ri != rj:
+                        par[ri] = rj
+        roots = {find(i) for i in range(n)}
+        out[pn] = {'faces': n, 'instances': len(roots)}
+    return out
+
+
+def build_model(job):
+    """统一入口：清 id → 建模 → 补 graph / counts。"""
+    reset_ids()
+    fam = job['family']
+    model = BUILDERS[fam](job.get('params', {}))
+    if 'graph' not in model:
+        try:
+            model['graph'] = graph_from_faces(model.get('faces', []))
+        except Exception:
+            model['graph'] = None
+    model['counts'] = count_parts(model.get('faces', []))
+    model['theme'] = job.get('theme', 'default')
+    return _apply_xy(job, model)
+
+
+def counts_line(model):
+    """一行摘要：台基 1 · 柱身 14 · 斗拱 12 ……（按实例数，不按面数）"""
+    items = sorted((model.get('counts') or {}).items(),
+                   key=lambda kv: -kv[1]['instances'])
+    return ' · '.join('%s %d' % (pn, v['instances']) for pn, v in items)
+
+
+def _print_counts(job):
+    m = build_model(job)
+    print('构件计数（实例 / 面数）：')
+    for pn, v in sorted((m.get('counts') or {}).items(),
+                        key=lambda kv: (_LAYER.get(kv[0], 0), kv[0])):
+        print('  L%d %-8s %3d 实例 / %5d 面' % (_LAYER.get(pn, 0), pn,
+                                              v['instances'], v['faces']))
+
+
 # ------------------------------------------------------------------ 版式
 
 RATIOS = {'3:4': (2400, 3200), '4:3': (2400, 1800), '1:1': (2400, 2400),
@@ -3156,7 +3299,7 @@ def render_subject(job, W=2400, H=1800):
     """只画主体：无标题/图例/页脚。用于「照片在上、主体在下」的 4:3 版式。"""
     fam = job['family']
     par = job.get('params', {})
-    model = BUILDERS[fam](par)
+    model = build_model(job)
     cv = Canvas(W, H)
     ts = _ts(W, H)
     F = lambda sz: max(11, int(round(sz * ts)))
@@ -3197,7 +3340,7 @@ def render(job):
     if fam not in BUILDERS:
         raise SystemExit('family 未实现：%s（支持 %s）' % (fam, '/'.join(sorted(BUILDERS))))
     par = job.get('params', {})
-    model = _apply_xy(job, BUILDERS[fam](par))
+    model = build_model(job)
     W, H = RATIOS.get(job.get('ratio', '3:4'), RATIOS['3:4'])
     cv = Canvas(W, H)
     ts = _ts(W, H)
@@ -3473,9 +3616,17 @@ def main(argv=None):
     ap.add_argument('--subject', action='store_true',
                     help='只画主体（4:3，无标题/图例/页脚），用于照片+成图版式')
     ap.add_argument('--ratio', default=None, choices=sorted(RATIOS))
+    ap.add_argument('--theme', default=None,
+                    help='配色主题名或 json 路径（见 assets/themes/；默认 default）')
+    ap.add_argument('--list-themes', action='store_true', help='列出可用主题')
+    ap.add_argument('--counts', action='store_true', help='打印构件计数（A4）')
     args = ap.parse_args(argv)
+    if getattr(args, 'list_themes', False):
+        print('\n'.join(list_themes()))
+        return
     with open(args.json, encoding='utf-8') as fh:
         job = json.load(fh)
+    load_theme(theme_path(args.theme) if args.theme else theme_path(job.get('theme', 'default')))
     if args.ratio:
         job['ratio'] = args.ratio
     if getattr(args, 'subject', False):
@@ -3485,6 +3636,8 @@ def main(argv=None):
         return
     img, info = render(job)
     img.save(args.out)
+    if getattr(args, 'counts', False):
+        _print_counts(job)
     print('saved: %s (%d×%d)  %s' % (args.out, img.size[0], img.size[1], info))
 
 
