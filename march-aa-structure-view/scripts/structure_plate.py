@@ -3426,7 +3426,7 @@ def _filter_callouts(model):
         c['_part'] = pn
         if keep is not None:
             continue        # 抽取单件时不画编号（就一件东西，标号反而多余）
-        if foc and pn == foc:
+        if foc is None or pn == foc:
             out.append(c)
     return out
 
