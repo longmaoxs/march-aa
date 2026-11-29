@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>把一张古建照片，变成一张能讲清「它怎么站住」的透明构造图</b><br>
-  <sub>v0.8.1 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
+  <sub>v0.8.2 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
 </p>
 
 ---
@@ -251,6 +251,8 @@ python scripts/structure_plate.py --json draft.json --out out/x.png
 | 21 | 剖切算法（Sutherland–Hodgman + 掩膜泛洪 + 剖面线） |
 | 22 | 分层 SVG `to_svg.py`（按构造层分组，可进 Illustrator / CAD） |
 | 23 | 批量出图 `batch.py`（六种图 × 全量样本，失败不中断） |
+| 24 | 分部件分解 `make_exploded_pair.py --by-part`（层内再按构件拆） |
+| 25 | 单体抽取 `structure_plate.py --pick '斗拱[3]'` / 群高亮 `--focus 斗拱` |
 | 23 | **屋面高程一个函数管到底**（举折 + 起翘 + 撒头同曲线，接缝不裂） |
 | 24 | **脊饰鳍面在 x-z**（鸱尾/鸱吻/正吻的朝向与厚度） |
 | 25 | **剖面标注锚点**（五类构件各自的取点规则、无折角的引线） |
@@ -299,6 +301,12 @@ python scripts/section.py --json assets/samples/nanchansi.json --axis x --at 0 \
 ## 一次跑完全部样本
 
 ```bash
+python scripts/make_exploded_pair.py --json assets/samples/nanchansi.json \
+    --photo assets/samples/nanchansi.jpg --v2 --by-part --out out/x_bp.png   # 分部件分解
+python scripts/structure_plate.py --json assets/samples/nanchansi.json \
+    --focus 斗拱 --out out/x_focus.png                                       # 群高亮
+python scripts/structure_plate.py --json assets/samples/nanchansi.json \
+    --pick '斗拱[3]' --out out/x_pick.png                                    # 抽取一朵
 python scripts/to_svg.py --json assets/samples/nanchansi.json --out out/x.svg   # 分层矢量
 python scripts/structure_plate.py --json assets/samples/nanchansi.json --out out/x.png --theme ink --counts
 python scripts/batch.py --out out/batch            # 全量：86 项（结构图 20 / 首图 20 / 剖面 12×2 / 爆炸 2 / SVG 20）
@@ -350,7 +358,7 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 └── out/                      # 本地出图（已 gitignore，不进仓库）
 ```
 
-## 现在做到哪了（v0.8.1）
+## 现在做到哪了（v0.8.2）
 
 一句话：**给一张古建筑照片、几个尺寸，出一套能发的图**——构造关系轴测 / 首图 / 爆炸图 / 剖面图，
 全部由参数化几何生成，不生成 AI 图，构件是矢量面片而不是贴图。
@@ -466,7 +474,7 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 
 | 技能 | 做什么 | 状态 |
 |---|---|---|
-| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.8.1 |
+| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.8.2 |
 | `march-aa-exploded-plate` | 分层爆炸图 | v1.1 |
 
 ## 许可

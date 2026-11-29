@@ -279,6 +279,12 @@ _LAYER = {
 
 _IDC = {}
 
+# A3 群高亮 / A2 单体抽取：都是"只让一部分面正常画"，其余降级
+FOCUS = [None]        # None 或 构件名（如 '斗拱'）
+KEEP = [None]         # None 或 set(面 id)——只画这些面（--pick）
+GHOST = [0.0]         # 未选中的面画成多淡（0=完全不画）
+SOLID = [1.0]         # 抽取单件时把面加深一点，别只剩线框
+
 
 def reset_ids():
     """每座建筑重建前清空构件编号，保证同一 job 出同一套 id。"""
@@ -1524,8 +1530,16 @@ def draw_model(cv, model, ax, lw=1.0):
     buf = _zbuffer(faces, ax, bw, bh, sc)
 
     items = []
+    _foc = FOCUS[0]
+    _keep = KEEP[0]
     for fac in faces:
         quad, kind, meta = _fs(fac)
+        _pn = meta.get('part')
+        _on = True
+        if _foc and _pn != _foc:
+            _on = False
+        if _keep is not None and meta.get('id') not in _keep:
+            _on = False
         pts2 = [ax.pt(p) for p in quad]
         area = 0.0
         for i in range(len(pts2)):
@@ -1535,8 +1549,9 @@ def draw_model(cv, model, ax, lw=1.0):
         if abs(area * 0.5) < 0.8:
             continue
         depth = sum(p[0] + p[1] + p[2] for p in quad) / float(len(quad))
+        meta = dict(meta, _on=_on)
         items.append((depth, pts2, kind, meta))
-        if meta.get('edge', 1) != 0.0:                 # 棱边（slim 柱身不描内缝）
+        if _on and meta.get('edge', 1) != 0.0:          # 棱边（slim 柱身不描内缝）
             # 按面角色给默认线重：骨（body）/ 皮（mass、screen）/ 饰（accent）
             _dw = {'body': 1.30, 'mass': 0.88, 'screen': 0.80,
                    'accent': 0.70, 'fill': 0.70}.get(kind, 0.95)
@@ -1548,6 +1563,12 @@ def draw_model(cv, model, ax, lw=1.0):
                               {'col': meta.get('edge_color', INK), 'w': ew_ * lw, 'key': None}))
     for e in lines:
         seg, col, w, key = _line_parts(e)
+        if (_foc or _keep is not None) and not key:
+            continue                      # 高亮/抽取时只保留作者线（檐口、戗脊这类轮廓）
+        if (_foc or _keep is not None) and key:
+            # 作者线没有 part 信息：只有高亮屋面系统时才留着（否则是几根飘在空中的红线）
+            if (_foc or '') not in ('屋面', '正脊', '脊饰', '宝顶'):
+                continue
         depth = sum(p[0] + p[1] + p[2] for p in seg) / float(len(seg))
         items.append((depth + 0.06, seg, 'line', {'col': col, 'w': w, 'key': key}))
     items.sort(key=lambda t: t[0])
@@ -1558,15 +1579,24 @@ def draw_model(cv, model, ax, lw=1.0):
             continue
         n = meta.get('n') or (0, 0, 1)
         if kind == 'body' and n[0] * VIEW[0] + n[1] * VIEW[1] + n[2] * VIEW[2] < -0.02:
+            continue
+        _on = meta.get('_on', True)
+        if not _on:
+            if GHOST[0] <= 0:
+                continue
+            cv.poly(pts2, ACCENT if kind == 'accent' else BODY_SIDE, None, 0,
+                    max(1, int(255 * GHOST[0])))
             continue                        # 只对实心体做背面剔除；屋面/砖石/板片是玻璃罩，两面都画
+        _mk = SOLID[0]
         if kind == 'accent':
             col = ACCENT
-            cv.poly(pts2, col, None, 0, meta.get('alpha', FILL_ACC))
+            _a = meta.get('alpha', FILL_ACC)
+            cv.poly(pts2, col, None, 0, min(255, int(_a * _mk)))
         else:
             base = meta.get('fill') or {"body": _shade(n), "screen": SCREEN,
                                         "mass": MASS}.get(kind, BODY_SIDE)
             _al = meta.get('alpha', 150 if kind == 'mass' else FILL_BODY)   # 砖石要比木构实
-            cv.poly(pts2, base, None, 0, _al)
+            cv.poly(pts2, base, None, 0, min(255, int(_al * _mk)))
         # 轮廓线：法向接近垂直视线 → 描边（柱身/体量侧面靠它成形）
         if abs(n[0] * VIEW[0] + n[1] * VIEW[1] + n[2] * VIEW[2]) < 0.26:
             cv.poly(pts2, None, INK, 0.95)
@@ -3102,6 +3132,69 @@ def count_parts(faces, eps=0.03):
     return out
 
 
+def instances(faces, eps=0.03):
+    """把同 part 的面聚成"构件实例"，返回 {part: [[face_idx, ...], ...]}。
+
+    排序规则（让 --pick 的下标可预期）：先按实例中心 x 升序、再 y 升序、再 z。
+    """
+    from collections import defaultdict
+    by = defaultdict(list)
+    boxes = {}
+    for i, f in enumerate(faces):
+        q, kind, m = _fs(f)
+        pn = m.get('part')
+        if not pn or len(q) < 3:
+            continue
+        xs = [p[0] for p in q]
+        ys = [p[1] for p in q]
+        zs = [p[2] for p in q]
+        box = (min(xs) - eps, min(ys) - eps, min(zs) - eps,
+               max(xs) + eps, max(ys) + eps, max(zs) + eps)
+        by[pn].append(i)
+        boxes[i] = box
+    out = {}
+    for pn, idxs in by.items():
+        n = len(idxs)
+        par = list(range(n))
+
+        def find(a):
+            while par[a] != a:
+                par[a] = par[par[a]]
+                a = par[a]
+            return a
+        for ii in range(n):
+            for jj in range(ii + 1, n):
+                A, B = boxes[idxs[ii]], boxes[idxs[jj]]
+                if not (A[3] < B[0] or B[3] < A[0] or A[4] < B[1] or
+                        B[4] < A[1] or A[5] < B[2] or B[5] < A[2]):
+                    ra, rb = find(ii), find(jj)
+                    if ra != rb:
+                        par[ra] = rb
+        groups = {}
+        for ii in range(n):
+            groups.setdefault(find(ii), []).append(idxs[ii])
+        gl = list(groups.values())
+
+        def ctr(g):
+            xs = [boxes[i][0] for i in g] + [boxes[i][3] for i in g]
+            ys = [boxes[i][1] for i in g] + [boxes[i][4] for i in g]
+            zs = [boxes[i][2] for i in g] + [boxes[i][5] for i in g]
+            return (sum(xs) / len(xs), sum(ys) / len(ys), sum(zs) / len(zs))
+        gl.sort(key=lambda g: ctr(g))
+        out[pn] = gl
+    return out
+
+
+def set_pick(spec):
+    """`--pick 斗拱[2]`：只画该 part 的第 2 个实例（下标从 1 开始，按 x→y→z 排）。"""
+    import re
+    m = re.match(r'^\s*(.+?)\s*\[\s*(\d+)\s*\]\s*$', spec or '')
+    if not m:
+        raise SystemExit('--pick 要写成「构件名[序号]」，例如 斗拱[3]')
+    name, idx = m.group(1), int(m.group(2))
+    return name, idx
+
+
 def build_model(job):
     """统一入口：清 id → 建模 → 补 graph / counts。"""
     reset_ids()
@@ -3113,8 +3206,50 @@ def build_model(job):
         except Exception:
             model['graph'] = None
     model['counts'] = count_parts(model.get('faces', []))
+    model['instances'] = {k: len(v) for k, v in
+                          instances(model.get('faces', [])).items()}
     model['theme'] = job.get('theme', 'default')
+    _apply_focus(job, model)
     return _apply_xy(job, model)
+
+
+def _filter_callouts(model):
+    """高亮/抽取时只保留与焦点构件相关的编号，别让 01–10 飘在空画面里。"""
+    foc = FOCUS[0]
+    keep = KEEP[0]
+    out = []
+    for c in model.get('callouts', []):
+        pn = _part_of(c.get('label'))
+        c['_part'] = pn
+        if keep is not None:
+            continue        # 抽取单件时不画编号（就一件东西，标号反而多余）
+        if foc and pn == foc:
+            out.append(c)
+    return out
+
+
+def _apply_focus(job, model):
+    """A3 群高亮 / A2 单体抽取：把 job 里的 focus/pick 变成全局开关。"""
+    FOCUS[0] = job.get('focus') or None
+    SOLID[0] = float(job.get('solidK', 1.0))
+    KEEP[0] = None
+    GHOST[0] = float(job.get('focusGhost', 0.0))
+    spec = job.get('pick')
+    if spec:
+        name, idx = set_pick(spec)
+        groups = instances(model.get('faces', [])).get(name) or []
+        if not groups:
+            raise SystemExit('没有这个构件：%s（现有：%s）'
+                             % (name, '、'.join(sorted(model['counts']))))
+        if not 1 <= idx <= len(groups):
+            raise SystemExit('%s 只有 %d 个实例，取不到第 %d 个' % (name, len(groups), idx))
+        KEEP[0] = {SP_id for i in groups[idx - 1]
+                   for SP_id in [(_fs(model['faces'][i])[2].get('id'))] if SP_id}
+        model['pick_info'] = (name, idx, len(groups), len(groups[idx - 1]))
+        for c in model.get('callouts', []):
+            c['_pick_name'] = name
+    model['callouts'] = _filter_callouts(model)
+    return model
 
 
 def counts_line(model):
@@ -3418,9 +3553,14 @@ def render(job):
         _bc, _bs, _bzk = 1.0, 0.0, 1.0
     else:
         _bc, _bs, _bzk = float(job.get('axo_c', 0.866)), float(job.get('axo_s', 0.5)), float(job.get('z_ratio', 0.95))
-    umin, vmin, umax, vmax = _uv_bbox(model, _bzk, _bc, _bs)
+    _fit_model = model
+    if KEEP[0]:
+        _kf = [f for f in model['faces'] if _fs(f)[2].get('id') in KEEP[0]]
+        if _kf:
+            _fit_model = dict(model, faces=_kf, lines=[])
+    umin, vmin, umax, vmax = _uv_bbox(_fit_model, _bzk, _bc, _bs)
     bw_all, bh_all = max(1e-6, umax - umin), max(1e-6, vmax - vmin)
-    bmin, bmin2, bmax, bmax2 = _uv_bbox_focus(model, focus, _bzk, _bc, _bs)
+    bmin, bmin2, bmax, bmax2 = _uv_bbox_focus(_fit_model, focus, _bzk, _bc, _bs)
     bw = max(1e-6, bmax - bmin)
     bh = max(1e-6, bmax2 - bmin2)
     k = min((x1 - x0) / bw, (y1 - y0) / bh)
@@ -3490,8 +3630,9 @@ def render(job):
         xx += cv.dr.textlength(label, font=f_hint) / S + int(34 * ts)
 
     # ── 图例与传力路径说明 ────────────────────────────────
-    _legend_strip(cv, cals, f_name, f_num, mx, leg_top_y, W - mx - mr, row_h, r_leg, ts, f_hint=f_hint)
-    if clabel:
+    if not KEEP[0]:
+        _legend_strip(cv, cals, f_name, f_num, mx, leg_top_y, W - mx - mr, row_h, r_leg, ts, f_hint=f_hint)
+    if clabel and not (FOCUS[0] or KEEP[0]):
         cv.line([(mx + int(11 * ts), chain_y - int(20 * ts)),
                  (mx + int(11 * ts), chain_y + int(34 * ts))], ACCENT, 2.2)
         cv.ellipse(mx + int(11 * ts), chain_y + int(34 * ts), int(4.6 * ts), int(4.6 * ts), fill=ACCENT)
@@ -3579,6 +3720,8 @@ def _qa(view, bbox, k, ox, oy, model, W, H, title_bottom, photo, lab_x, maxlab, 
     ax = Axo(k=k, zk=zk, ox=ox, oy=oy, c=vc, s=vs)
     xs, ys = [], []
     for fac in model['faces']:
+        if KEEP[0] and _fs(fac)[2].get('id') not in KEEP[0]:
+            continue          # 只画一个实例时，QA 也只量这一个
         for p in _fs(fac)[0]:
             sx, sy = ax.pt(p)
             xs.append(sx)
@@ -3594,7 +3737,7 @@ def _qa(view, bbox, k, ox, oy, model, W, H, title_bottom, photo, lab_x, maxlab, 
         if pb[0][1] < 60 or pb[1][1] > H - 60:
             warn.append('取景框超出页边')
     else:
-        if left < 96 or right > W - 96 or top < 96 or bot > H - 96:
+        if not KEEP[0] and (left < 96 or right > W - 96 or top < 96 or bot > H - 96):
             warn.append('主体触及页边')
     if top < title_bottom - 6:
         warn.append('主体上缘压到标题块')
@@ -3620,6 +3763,10 @@ def main(argv=None):
                     help='配色主题名或 json 路径（见 assets/themes/；默认 default）')
     ap.add_argument('--list-themes', action='store_true', help='列出可用主题')
     ap.add_argument('--counts', action='store_true', help='打印构件计数（A4）')
+    ap.add_argument('--focus', default=None, help='只高亮这一类构件（A3），如 斗拱')
+    ap.add_argument('--pick', default=None, help='只画一个实例（A2），如 斗拱[3]')
+    ap.add_argument('--ghost', type=float, default=0.0,
+                    help='未选中构件的残留浓度 0–1（默认 0=完全不画）')
     args = ap.parse_args(argv)
     if getattr(args, 'list_themes', False):
         print('\n'.join(list_themes()))
@@ -3627,6 +3774,12 @@ def main(argv=None):
     with open(args.json, encoding='utf-8') as fh:
         job = json.load(fh)
     load_theme(theme_path(args.theme) if args.theme else theme_path(job.get('theme', 'default')))
+    if getattr(args, 'focus', None):
+        job['focus'] = args.focus
+    if getattr(args, 'pick', None):
+        job['pick'] = args.pick
+        job.setdefault('solidK', 3.2)      # 单件视图：面加深，别读成线框
+    job['focusGhost'] = float(getattr(args, 'ghost', 0.0) or 0.0)
     if args.ratio:
         job['ratio'] = args.ratio
     if getattr(args, 'subject', False):

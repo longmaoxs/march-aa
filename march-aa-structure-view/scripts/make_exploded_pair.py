@@ -43,6 +43,10 @@ def main():
     ap.add_argument('--theme', default=None, help='配色主题（assets/themes/*.json）')
     ap.add_argument('--layers', type=int, default=4)
     ap.add_argument('--gap', type=float, default=0.0, help='层间抬升（模型单位）；0=自动')
+    ap.add_argument('--by-part', action='store_true',
+                    help='A1 分部件分解：层内再按构件名拆开，一层变成几片')
+    ap.add_argument('--part-gap', type=float, default=0.0,
+                    help='层内分部件时的抬升（相对 gap 的比例，默认 0.55）')
     ap.add_argument('--v2', action='store_true', help='版式 v2：照片压小、左轴改刻度、去缩略图、加传力箭头与比例尺')
     a = ap.parse_args()
     job = json.load(open(a.json, encoding='utf-8'))
@@ -97,6 +101,30 @@ def main():
             seg, col, w, key = SP._line_parts(ln)
             lbands[_band_of(zc(seg))].append(ln)
 
+    # ── A1 分部件分解：每层再按 part 拆成几片，从上到下的顺序沿用"层序 + 层内标高降序"
+    subs = None
+    if a.by_part:
+        from collections import defaultdict
+        subs = []                     # [[layer_i, part, faces, lines], ...]
+        for i in range(n):
+            gp = defaultdict(list)
+            for f in bands[i]:
+                gp[SP._fs(f)[2].get('part') or '其他'].append(f)
+            if not gp:
+                continue
+            order = sorted(gp.items(),
+                           key=lambda kv: -sum(zc(f[0]) for f in kv[1]) / len(kv[1]))
+            lb = defaultdict(list)
+            for ln in lbands[i]:
+                seg = SP._line_parts(ln)[0]
+                zz = zc(seg)
+                best = min(order, key=lambda kv: abs(
+                    sum(zc(f[0]) for f in kv[1]) / len(kv[1]) - zz))[0]
+                lb[best].append(ln)
+            for pname, fs in order:
+                _ln = max((SP._fs(f)[2].get('layer') or (i + 1)) for f in fs)
+                subs.append([i, pname, fs, lb.get(pname, []), int(_ln)])
+
     notes_top_index = list(range(n))[::-1]   # 说明顺序：屋顶在上
     ex_f, ex_l = [], []
     # 四层明度阶梯：台基最浅 → 屋顶最饱和（v2 才用）
@@ -124,13 +152,26 @@ def main():
             m2['fill'] = tuple(max(0, min(255, int(c * k))) for c in fl)
         return (q, kind, m2)
 
-    for i in range(n):
-        dz = i * gap
-        if i == n - 1:
-            dz += gap * 0.75          # 屋顶与斗栱之间再多留一道缝
-        _k = _TINT[i] if a.v2 else 1.0
-        ex_f += [_tint(_roof_boost(shift_face(f, dz)), _k) for f in bands[i]]
-        ex_l += [shift_line(ln, dz) for ln in lbands[i]]
+    if subs:
+        _pg = a.part_gap or 0.55
+        dz = 0.0
+        _prev_layer = -1
+        sub_dz = []
+        for (li, pname, fs, ls, _lno) in subs:
+            dz += gap if li != _prev_layer else gap * _pg
+            _prev_layer = li
+            sub_dz.append(dz)
+            blk = [_roof_boost(shift_face(f, dz)) for f in fs]
+            ex_f += blk
+            ex_l += [shift_line(ln, dz) for ln in ls]
+    else:
+        for i in range(n):
+            dz = i * gap
+            if i == n - 1:
+                dz += gap * 0.75      # 屋顶与斗栱之间再多留一道缝
+            _k = _TINT[i] if a.v2 else 1.0
+            ex_f += [_tint(_roof_boost(shift_face(f, dz)), _k) for f in bands[i]]
+            ex_l += [shift_line(ln, dz) for ln in lbands[i]]
 
     cv = SP.Canvas(W, H)
     ts = SP._ts(W, H)
@@ -182,12 +223,18 @@ def main():
                     SP.INK3, 1.0, 6, 5, 190)
         cx = sum(q[0] for q in px) / float(len(px))
         cy = sum(q[1] for q in px) / float(len(px))
-        for i in range(n):
-            band = bands[i]
+        _ax_items = ([(si, sub[4] - 1, sub[2]) for si, sub in enumerate(subs)]
+                     if subs else [(i, i, bands[i]) for i in range(n)])
+        _last_layer = None
+        _last_lab_y = 10 ** 9
+        for (si, li, band) in _ax_items:
             if not band:
                 continue
             # 用「这一层抬升后的 z 中点」定编号高度，保证自上而下均匀，不被构件跨度带偏
-            zc_i = zmin + (i + 0.5) * step + i * gap
+            if subs:
+                zc_i = sum(zc(f[0]) for f in band) / float(len(band)) + sub_dz[si]
+            else:
+                zc_i = zmin + (i + 0.5) * step + i * gap
             yy = ax.pt((cx, cy, zc_i))[1]
             lx = min(ax.pt(q)[0] for f in band for q in SP._fs(f)[0])
             if a.v2:
@@ -196,8 +243,20 @@ def main():
             else:
                 cv.dash([(ax_x, yy), (lx - int(6 * ts), yy)], SP.INK4, 0.9, 4, 4, 170)
             _r = int(25 * ts)
-            cv.ellipse(ax_x, yy, _r, _r, fill=SP.PAPER, outline=SP.ACCENT_MID, lw=1.3)
-            cv.text(ax_x, yy, '%02d' % (i + 1), SP.font('num', F(30)), SP.ACCENT, anchor='mm')
+            _cur = int(subs[si][4]) if subs else (li + 1)
+            _newlay = (subs is not None and _cur != _last_layer)
+            if subs is None or _newlay:
+                cv.ellipse(ax_x, yy, _r, _r, fill=SP.PAPER, outline=SP.ACCENT_MID, lw=1.3)
+                cv.text(ax_x, yy, '%02d' % (int(subs[si][4]) if subs else (li + 1)),
+                        SP.font('num', F(30)), SP.ACCENT, anchor='mm')
+            else:
+                cv.line([(ax_x, yy), (ax_x + int(22 * ts), yy)], SP.ACCENT_MID, 1.3)
+            _last_layer = _cur if subs else li
+            if subs:
+                _ly = min(yy, _last_lab_y - int(34 * ts))
+                cv.text(ax_x + int(40 * ts), _ly, subs[si][1], SP.font('hei', F(27)),
+                        SP.INK2, anchor='lm')
+                _last_lab_y = _ly
 
     # ── 右栏：标题 + 四条（每条自带多行说明）+ 结语 + logo ──────
     f_era = SP.font('kai', F(104))
@@ -245,8 +304,40 @@ def main():
          ['%s把殿抬离地面，%d 级踏道自下而上。' % (base_name, int(p_.get('plat_steps', 5))),
           '台基收住全部竖向荷载，也标出边界。']),
     ]
+    if subs:
+        _HINT = {
+            '台基': '殿身坐在台明上，收住全部竖向荷载。',
+            '踏道': '自下而上，标出台基的边界。',
+            '柱础': '柱脚落在这里，宝装莲瓣是唐的做法。',
+            '柱身': '圆柱侧脚，柱头略向内倾。',
+            '墙体': '只围护、不承重——柱才是结构。',
+            '门窗': '当心间板门、梢间直棂窗。',
+            '额枋': '柱头只施阑额，不用普拍枋。',
+            '斗拱': '柱头铺作层层叠斗、逐跳出跳。',
+            '梁架': '四椽栿上立蜀柱，承檩与椽。',
+            '檩椽': '檩上钉椽，椽上铺瓦。',
+            '屋面': '举折成凹曲，不是一条斜线。',
+            '正脊': '两端唐式鸱尾，鱼尾内卷无兽头。',
+        }
+        notes = []
+        _by_lay = {}
+        for (li, pname, fs, ls, lno) in subs:
+            inst = SP.instances(fs).get(pname) or []
+            cnt = len(inst) if inst else 1
+            _by_lay.setdefault(lno, []).append((pname, cnt))
+        for lno in sorted(_by_lay, reverse=True):
+            items = _by_lay[lno]
+            _parts = [p if c <= 1 else '%s %d 件' % (p, c) for p, c in items]
+            _head = _parts[:2]
+            hd = ' · '.join(_head) + (' 等' if len(_parts) > 2 else '')
+            ls_ = [_HINT.get(items[0][0], '这一层的构件。')]
+            if len(_parts) > 2:
+                ls_.append('同层还有：' + '、'.join(_parts[2:]))
+            notes.append(('%02d' % lno, hd, ls_))
+        if a.v2:
+            a.v2 = True   # 分部件模式下强制走 v2 行式排版（缩略图放不下）
     # 列表自上而下排：屋顶在最上，台基在最下
-    notes = sorted(notes, key=lambda t: t[0], reverse=True)[:n]
+    notes = sorted(notes, key=lambda t: t[0], reverse=True)[:(6 if subs else n)]
     notes_top_index = list(range(n))[::-1]
     style_line = '%s · 面阔 %d 间 / 进深 %d 间' % (roof_name, bays, dbays)
     summary = job.get('styleNote') or '斗拱雄大、出檐深远、屋面平缓——唐构的三件事，都写在剖开的这四层里。'
@@ -294,7 +385,12 @@ def main():
             # 不放缩略图：编号 + 标题一行，正文直接铺开，字号再大两号
             tx = nx
             cv.text(tx, y + int(20 * ts), no, f_no, SP.ACCENT, anchor='lm')
-            cv.text(tx + int(92 * ts), y + int(20 * ts), hd, f_hd, SP.INK, anchor='lm')
+            _hd = hd
+            while cv.dr.textlength(_hd, font=f_hd) / SP._ts(W, H) > (nw - int(100 * ts)) and ' · ' in _hd:
+                _hd = _hd.rsplit(' · ', 1)[0]
+            if _hd != hd:
+                _hd += ' 等'
+            cv.text(tx + int(92 * ts), y + int(20 * ts), _hd, f_hd, SP.INK, anchor='lm')
             yy = y + int(72 * ts)
             for line in ls:
                 cv.text(tx, yy, line, f_body2, SP.INK3, anchor='lm'); yy += LH2
