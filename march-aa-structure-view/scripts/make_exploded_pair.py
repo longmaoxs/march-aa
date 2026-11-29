@@ -126,8 +126,11 @@ def main():
     umin, vmin, umax, vmax = SP._uv_bbox(model2)
     bw, bh = max(1e-6, umax - umin), max(1e-6, vmax - vmin)
     k = min((x1 - x0) / bw, (y1 - y0) / bh)
+    if a.v2:
+        k *= float(job.get('scaleV2', 1.0))   # 上移后底部有空白，顺手放大一点
     ox = x0 - k * umin + ((x1 - x0) - k * bw) * 0.5
-    oy = y0 - k * vmin + ((y1 - y0) - k * bh) * float(job.get('explodeY', 0.5))
+    _ey = float(job.get('explodeY', 0.5)) if not a.v2 else float(job.get('explodeYv2', 0.24))
+    oy = y0 - k * vmin + ((y1 - y0) - k * bh) * _ey
     ax = SP.Axo(k=k, zk=float(job.get('z_ratio', 0.95)), ox=ox, oy=oy)
     SP.draw_model(cv, model2, ax)
 
@@ -247,6 +250,8 @@ def main():
 
     avail = H - TOP - int(60 * ts)
     y = TOP + int(48 * ts) + max(0, (avail - total) // 2)
+    if a.v2:
+        y += int(96 * ts)
 
     cv.text(nx, y, era or '构造关系', f_era, SP.INK, anchor='lm'); y += int(96 * ts)
     cv.text(nx, y, style_line, f_sub, SP.ACCENT, anchor='lm'); y += int(56 * ts)
@@ -261,10 +266,10 @@ def main():
             # 不放缩略图：编号 + 标题一行，正文直接铺开，字号再大两号
             tx = nx
             cv.text(tx, y + int(20 * ts), no, f_no, SP.ACCENT, anchor='lm')
-            cv.text(tx + int(56 * ts), y + int(20 * ts), hd, f_hd, SP.INK, anchor='lm')
+            cv.text(tx + int(92 * ts), y + int(20 * ts), hd, f_hd, SP.INK, anchor='lm')
             yy = y + int(72 * ts)
             for line in ls:
-                cv.text(tx, yy, line, f_body2, SP.INK2, anchor='lm'); yy += LH2
+                cv.text(tx, yy, line, f_body2, SP.INK3, anchor='lm'); yy += LH2
             y = yy + int(72 * ts)
             continue
         m1 = dict(model, faces=bands[notes_top_index[i]], lines=lbands[notes_top_index[i]],
