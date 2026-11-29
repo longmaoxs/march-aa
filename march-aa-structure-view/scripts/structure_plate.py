@@ -2065,6 +2065,8 @@ def build_dian(p):
     cal.append({'at': (xs[1], hd, ph + colh * 0.55), 'label': '金柱'})
 
     # 檐椽：透明屋面下无法用「画在屋面上」的方式表达（会成条纹），暂缺，见 CHANGELOG
+    # 檐椽：3/4 轴测 + 半透明屋面这个组合下画不准（试过线/直板/随坡板三版），
+    # 一律变成"屋面上一道道条纹"。留给剖面图或檐口大样，不在本图出现。
     ey = hd + float(p.get('eave_out', 0.18)) * bays * bay
     if style == 'barrel':                       # 卷棚：无正脊的圆脊
         ridge = z1 + hd * float(p.get('pitch', 0.52))
@@ -2147,7 +2149,7 @@ def build_dian(p):
             f += beam_ring([(xs[0], -hd * 0.55), (xs[-1], -hd * 0.55)], zz, zz + 0.13, 0.10)
             f += beam_ring([(xs[0], hd * 0.55), (xs[-1], hd * 0.55)], zz, zz + 0.13, 0.10)
     else:
-        f += truss_frame(xs, hd, z1, rr, bw=0.15, apex_of=_apex)
+        f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex)
     cal.append({'at': (xs[1] + (xs[2]-xs[1])*0.5, -hd * 0.42, z1 - 1.35), 'label': '梁架'})
 
     chain = [(0, 0, rr + 0.38), (0, 0, z1), (0, 0, zt + 0.16), (0, 0, 2.2), (0, 0, 0.55), (0, 0, 0.0)]

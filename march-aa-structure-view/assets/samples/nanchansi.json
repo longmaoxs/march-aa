@@ -16,8 +16,8 @@
     "bayd": 3.3,
     "brackets": true,
     "col_h": 3.9,
-    "bracket_h": 0.26,
-    "eave_out": 0.17,
+    "bracket_h": 0.34,
+    "eave_out": 0.19,
     "plat_h": 1.1,
     "components": {
       "column_base": "lianban",
@@ -34,10 +34,10 @@
     "eave_lift": 0.45,
     "bujian": false,
     "bracket_draw": "block",
-    "eave_out_x": 0.17,
+    "eave_out_x": 0.19,
     "shoushan": 2.8,
     "efang_h": 0.34,
-    "bracket_proj": 0.62
+    "bracket_proj": 0.68
   },
   "view": "axo",
   "z_ratio": 0.82,
@@ -59,8 +59,8 @@
       0.33
     ],
     "正脊鸱尾（唐式）": [
-      0.357,
-      0.225
+      0.419,
+      0.276
     ]
   }
 }
