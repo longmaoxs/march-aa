@@ -9,7 +9,7 @@ import structure_plate as SP
 
 W, H = 1800, 2400          # 竖版：高宽比 4:3
 TOP_MAIN = int(H * 0.35)
-TOP_V2 = int(H * 0.25)
+TOP_V2 = int(H * 0.35)
 NOTE_W = int(W * 0.43)
 
 
@@ -131,20 +131,9 @@ def main():
     ax = SP.Axo(k=k, zk=float(job.get('z_ratio', 0.95)), ox=ox, oy=oy)
     SP.draw_model(cv, model2, ax)
 
-    # ── v2：一条贯通四层的荷载箭头（放在主图右侧、编号轴的反侧）
-    if a.v2:
-        pts_all = [p for f in ex_f for p in SP._fs(f)[0]]
-        ys_all2 = [ax.pt(q)[1] for q in pts_all]
-        _axx = x1 - int(24 * ts)
-        _y1, _y2 = min(ys_all2) + int(16 * ts), max(ys_all2) - int(20 * ts)
-        cv.line([(_axx, _y1), (_axx, _y2 - int(16 * ts))], SP.ACCENT_MID, 2.0)
-        cv.poly([(_axx, _y2), (_axx - int(8 * ts), _y2 - int(18 * ts)),
-                 (_axx + int(8 * ts), _y2 - int(18 * ts))], fill=SP.ACCENT_MID)
-        cv.text(_axx, _y1 - int(30 * ts), '荷载', SP.font('hei', F(28)), SP.ACCENT, anchor='mm')
-
     # ── v2：2 m 比例尺
     if a.v2:
-        _sx, _sy = x0 + int(6 * ts), H - int(96 * ts)
+        _sx, _sy = x0 + int(6 * ts), H - int(210 * ts)
         _L = 2.0 * k
         cv.line([(_sx, _sy), (_sx + _L, _sy)], SP.INK, 2.0)
         cv.line([(_sx, _sy - int(6 * ts)), (_sx, _sy + int(6 * ts))], SP.INK, 1.6)
@@ -190,8 +179,8 @@ def main():
     f_sig = SP.font('num', F(38))
     f_sig2 = SP.font('hei', F(27))
 
-    nx = W - NOTE_W + int(6 * ts)
-    nw = NOTE_W - int(92 * ts)   # 右侧多收一些，别顶到边
+    nx = W - NOTE_W + int(38 * ts)
+    nw = NOTE_W - int(124 * ts)  # 整栏右移后，右侧仍留白
     p_ = job.get('params', {})
     comp = p_.get('components') or {}
     roof_name = {'wudian': '庑殿（四阿）', 'xieshan': '歇山', 'yingshan': '悬山',
@@ -276,7 +265,7 @@ def main():
             yy = y + int(72 * ts)
             for line in ls:
                 cv.text(tx, yy, line, f_body2, SP.INK2, anchor='lm'); yy += LH2
-            y = yy + GAP
+            y = yy + int(72 * ts)
             continue
         m1 = dict(model, faces=bands[notes_top_index[i]], lines=lbands[notes_top_index[i]],
                   callouts=[], chain=[])
