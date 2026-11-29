@@ -1345,13 +1345,17 @@ def ridge_box(x0, x1, z, h=0.30, chiwen=True, kind='body', orn=None):
             out += box(rx - 0.09, -0.135, z, rx + 0.09, 0.135, z + h * 0.34, kind)
         else:
             zbase = z + h * 0.30
-        pts = [(sgn * yy, zbase + zz * H) for yy, zz in prof]
-        out.append(_F(tuple((xa, py, pz) for py, pz in pts), kind))
-        out.append(_F(tuple((xb, py, pz) for py, pz in reversed(pts)), kind))
+        # 脊饰的宽面在 **x-z 平面**（沿正脊方向展开、厚度在 y 方向）：
+        # 这样从正面看到的是鱼尾剪影，剖面（切于 x=0 沿 +x 看）里看到的是它的一片端面厚度，
+        # 不会像原来那样在剖面上横出一块斜鳍。
+        pts = [(rx - sgn * yy, zbase + zz * H) for yy, zz in prof]
+        ya, yb = -0.075, 0.075
+        out.append(_F(tuple((px, ya, pz) for px, pz in pts), kind))
+        out.append(_F(tuple((px, yb, pz) for px, pz in reversed(pts)), kind))
         for i in range(len(pts)):
             a2, b2 = pts[i], pts[(i + 1) % len(pts)]
-            out.append(_F(((xa, a2[0], a2[1]), (xb, a2[0], a2[1]),
-                           (xb, b2[0], b2[1]), (xa, b2[0], b2[1])), kind))
+            out.append(_F(((a2[0], ya, a2[1]), (b2[0], ya, b2[1]),
+                           (b2[0], yb, b2[1]), (a2[0], yb, a2[1])), kind))
         if orn == 'zhengwen':    # 剑把
             out += box(rx - 0.03, sgn * 0.02 - 0.02, z + h * 0.30 + H * 0.66,
                        rx + 0.03, sgn * 0.02 + 0.02, z + h * 0.30 + H * 1.06, kind)

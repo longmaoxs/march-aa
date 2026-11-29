@@ -191,6 +191,12 @@ def main():
     kept = []
     for fac in faces:
         q, kind, meta = SP._fs(fac)
+        # 脊饰（鸱尾/脊脚/宝顶）在脊的两端，剖面切不到它；
+        # 若照画，它会在脊顶投影成一根竖棍，读起来像多长了个构件 → 不参与剖面
+        if (meta or {}).get('part') in ('正脊', '脊饰', '宝顶'):
+            _xs = [pt[kx] for pt in q]
+            if min(_xs) > a.at or max(_xs) < a.at:
+                continue
         cq = clip_plane(q, kx, a.at, keep='ge')
         if len(cq) >= 3:
             depth = sum(p[kx] for p in cq) / len(cq)
