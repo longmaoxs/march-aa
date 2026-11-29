@@ -16,14 +16,17 @@ FEN_TOTAL = SP.FEN_TOTAL
 
 
 class Elev:
-    """真立面投影：u = x，v = −z（轴测的 c/s 无论怎么取都不是正投影）。"""
+    """侧样投影：u 取"沿檐面的垂直方向"，v = −z。
 
-    def __init__(self, k, ox, oy, flip=False):
-        self.k, self.ox, self.oy = k, ox, oy
-        self.flip = flip
+    柱头铺作长在四条檐上：前后檐（|y|≈hd）的铺作用 u=−y 才看出跳，
+    两山（|x|≈hw）的铺作要用 u=−x —— 取错轴，华栱会被压成一块方板。
+    """
+
+    def __init__(self, k, ox, oy, axis='y'):
+        self.k, self.ox, self.oy, self.axis = k, ox, oy, axis
 
     def pt(self, p):
-        u = -p[1] if self.flip else p[0]
+        u = -p[1] if self.axis == 'y' else -p[0]
         return (self.ox + self.k * u, self.oy - self.k * p[2])
 
 
@@ -75,7 +78,14 @@ def main():
     # ── 侧样（铺作侧样是看"出跳"的唯一正确视图）：u = −y（檐外向右）、v = −z
     ex0, ex1 = mx, int(W * 0.62)
     ey0, ey1 = int(H * 0.20), int(H * 0.86)
-    _us = [-p[1] for f in faces for p in SP._fs(f)[0]]
+    # 这朵铺作在哪条檐上？决定侧样的投影轴（取错轴华栱会被压成方板）
+    _ps = [p for f in faces for p in SP._fs(f)[0]]
+    _cx = sum(p[0] for p in _ps) / len(_ps)
+    _cy = sum(p[1] for p in _ps) / len(_ps)
+    _hw = float((job.get('params') or {}).get('bays', 3)) * \
+        float((job.get('params') or {}).get('bay', 3.87)) / 2.0
+    _axis = 'y' if abs(_cy) > _hw * 0.5 else 'x'
+    _us = [(-p[1] if _axis == 'y' else -p[0]) for p in _ps]
     bw = max(1e-6, (max(_us) - min(_us)))
     bh = max(1e-6, (z1 - z0))
     k = min((ex1 - ex0) / bw * 0.82, (ey1 - ey0) / bh * 0.86)
@@ -83,9 +93,9 @@ def main():
     ox = ex0 + ((ex1 - ex0) - k * bw) * 0.5 - k * min(_us)
     _y_top = ey0 + ((ey1 - ey0) - k * bh) * 0.5
     oy = _y_top + k * z1
-    ax = Elev(k, ox, oy, flip=True)     # flip：u = −y，出跳朝右
+    ax = Elev(k, ox, oy, axis=_axis)
     sub = dict(model, faces=faces)
-    zdraw.paint(cv, faces, ax, depth_w=(0, -1.0, 0))
+    zdraw.paint(cv, faces, ax, depth_w=((0, -1.0, 0) if _axis == 'y' else (-1.0, 0, 0)))
 
     # ── 右上：轴测小图
     ax0, ax1 = int(W * 0.70), W - int(90 * ts)
