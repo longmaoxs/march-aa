@@ -329,6 +329,7 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 ├── references/
 │   ├── algorithms.md        # 构件算法 · 画法 · 绘制次序（改代码前先读）
 │   ├── roadmap.md           # 能力盘点与扩展路线（能画什么 / 差什么 / 下一步）
+│   ├── capability-plan.md   # v0.8 之后：拆解能力往哪长（四级分解 / 六条主线 / 三批次）
 │   ├── cover-style.md        # 「拆开」封面规范（版式/色值/取景/自检清单）
 │   ├── series-plan.md        # 「拆开一座古建」系列规划（选谁/先做谁/节奏）
 │   ├── lessons.md            # 踩坑清单（29 条，按返工次数排序）+ 交付前自检
@@ -376,7 +377,8 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 
 ### 还差什么
 
-见 `references/roadmap.md`：平面图、料例表（材分°→米）、断代词条、批量改配色、
+见 `references/capability-plan.md`（新，按能力排批次）与 `references/roadmap.md`（历史清单）：
+平面图、料例表（材分°→米）、断代词条、批量改配色、
 翼角放射椽（大样已搁置）、构件级 CAD 导出（DXF/SVG 图层）。
 
 **编号标注**：v0.7 起坐标由「实际绘制顺序的可见像素」反算（`scripts/fit_callouts.py`），
