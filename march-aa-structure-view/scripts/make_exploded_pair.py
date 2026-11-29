@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """输出「照片 + 爆炸轴测」4:3 双联图：上 32% 原照片，下 68% 分层爆炸的主体 + 右侧 01/02/03 说明。"""
-import argparse, json, sys
+import argparse
+import bisect, json, sys
 from pathlib import Path
 from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -8,7 +9,7 @@ import structure_plate as SP
 
 W, H = 1800, 2400          # 竖版：高宽比 4:3
 TOP = int(H * 0.35)
-NOTE_W = int(W * 0.40)
+NOTE_W = int(W * 0.43)
 
 
 _SC = lambda cv: cv.img.width / float(cv.w)
@@ -64,11 +65,11 @@ def main():
         cuts = [zmin, _ph, _zt, _zt + _eh + _bh, zmax + 1e-6]
 
     def _band_of(z):
+        # 落在切层线上的水平面（台基顶面、柱脚面）归到**下面**那一层：
+        # 用 bisect_left，z 正好等于切层线时退到下一层，避免「柱网层」底下多一张平板。
         if cuts:
-            for i in range(len(cuts) - 1):
-                if cuts[i] <= z < cuts[i + 1]:
-                    return i
-            return len(cuts) - 2
+            i = bisect.bisect_left(cuts, z) - 1
+            return max(0, min(n - 1, i))
         return min(n - 1, int((z - zmin) / step))
 
     bands = [[] for _ in range(n)]
@@ -131,16 +132,16 @@ def main():
             yy = ax.pt((cx, cy, zc_i))[1]
             lx = min(ax.pt(q)[0] for f in band for q in SP._fs(f)[0])
             cv.dash([(ax_x, yy), (lx - int(6 * ts), yy)], SP.INK4, 0.9, 4, 4, 170)
-            _r = int(19 * ts)
+            _r = int(25 * ts)
             cv.ellipse(ax_x, yy, _r, _r, fill=SP.PAPER, outline=SP.ACCENT_MID, lw=1.3)
-            cv.text(ax_x, yy, '%02d' % (i + 1), SP.font('num', F(22)), SP.ACCENT, anchor='mm')
+            cv.text(ax_x, yy, '%02d' % (i + 1), SP.font('num', F(30)), SP.ACCENT, anchor='mm')
 
     # ── 右栏：标题 + 四条（每条自带多行说明）+ 结语 + logo ──────
-    f_era = SP.font('kai', F(88))
-    f_sub = SP.font('hei', F(38))
-    f_no = SP.font('num', F(38))
-    f_hd = SP.font('hei', F(44))
-    f_note = SP.font('hei', F(31))
+    f_era = SP.font('kai', F(104))
+    f_sub = SP.font('hei', F(44))
+    f_no = SP.font('num', F(46))
+    f_hd = SP.font('hei', F(50))
+    f_note = SP.font('hei', F(35))
     f_sig = SP.font('num', F(38))
     f_sig2 = SP.font('hei', F(27))
 
@@ -168,16 +169,16 @@ def main():
         ('04', '屋顶 · 屋面',
          ['%s，%s檐。檩上钉椽、椽上铺瓦，瓦垄顺坡而下。'
           % (roof_name, '重' if eaves >= 2 else '单'),
-          '屋面最重，荷载由下面的梁架与斗拱接住。']),
+          '屋面最重，荷载由梁架与斗拱接住。']),
         ('03', '斗拱 · 额枋',
          ['%s：柱头上层层叠斗、逐跳出跳。' % brk_name,
           '出跳越远、层数越多，等级越高；荷载在此收拢，再交给柱子。']),
         ('02', '柱网 · 墙体',
-         ['%s落在%s柱础上，柱与柱之间以额枋相连。' % (shaft, col_base),
-          '%s开在当心间与梢间；柱承重、墙只作围护。' % win_name]),
+         ['%s落在%s柱础上，柱间以额枋相连。' % (shaft, col_base),
+          '%s开在当心间与梢间；柱承重，墙只围护。' % win_name]),
         ('01', '台基 · 踏道',
-         ['%s把建筑抬离地面，%d 级踏道自下而上。' % (base_name, int(p_.get('plat_steps', 5))),
-          '台基收住全部竖向荷载，也标出建筑的边界。']),
+         ['%s把殿抬离地面，%d 级踏道自下而上。' % (base_name, int(p_.get('plat_steps', 5))),
+          '台基收住全部竖向荷载，也标出边界。']),
     ]
     # 列表自上而下排：屋顶在最上，台基在最下
     notes = sorted(notes, key=lambda t: t[0], reverse=True)[:n]
@@ -187,9 +188,9 @@ def main():
 
     # ── 右栏：先量后画，整块垂直居中，不同条目间留适度间距
     seal = int(104 * ts)
-    LH = int(40 * ts)                     # 行距
-    GAP = int(68 * ts)                    # 条目间距
-    th = int(132 * ts)
+    LH = int(43 * ts)                     # 行距
+    GAP = int(44 * ts)                    # 条目间距
+    th = int(118 * ts)
     tw = int(th * 1.42)
     tw_txt = nw - tw - int(20 * ts)
 
@@ -202,10 +203,10 @@ def main():
             ls += (SP._wrap(cv, para, f_note, tw_txt) or [para])
         blocks.append((no, hd, ls[:4]))
 
-    top_pad = int(28 * ts)
-    head_h = int(96 * ts) + int(56 * ts) + len(head_lines) * LH + int(92 * ts) + int(18 * ts)
+    top_pad = int(18 * ts)
+    head_h = int(104 * ts) + int(56 * ts) + len(head_lines) * LH + int(64 * ts) + int(12 * ts)
     ents_h = sum(max(th, int(64 * ts) + len(ls) * LH) for _, _, ls in blocks) + GAP * (len(blocks) - 1)
-    total = top_pad + head_h + ents_h + int(268 * ts) + seal
+    total = top_pad + head_h + ents_h + int(210 * ts) + seal
 
     avail = H - TOP - int(60 * ts)
     y = TOP + int(48 * ts) + max(0, (avail - total) // 2)
@@ -216,7 +217,7 @@ def main():
         cv.text(nx, y, line, f_note, SP.INK3, anchor='lm'); y += LH
     y += int(24 * ts)
     cv.line([(nx, y), (nx + nw, y)], SP.INK4, 1.4)
-    y += int(92 * ts)   # 副题(含总述)与 01 之间留大空
+    y += int(64 * ts)   # 副题(含总述)与第一条之间
 
     for i, (no, hd, ls) in enumerate(blocks):
         m1 = dict(model, faces=bands[notes_top_index[i]], lines=lbands[notes_top_index[i]],
