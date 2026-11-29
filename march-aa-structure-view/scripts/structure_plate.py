@@ -1215,9 +1215,9 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
             xx = xe + (xi - xe) * (sv / _t1 if _t1 else 1.0)
             yy = -_yof(sv)
             q.append((xx, yy, _zof(sv, xx, yy)))
-        # 只填近端（+x）：远端撒头在屋脊背面，填了只会与屋面叠成一块红斑
-        if sgn > 0:
-            faces.append(_F(tuple(q), kind, alpha=_ral(0, sgn)))
+        # 两端都填：远端不用那么浓（28 左右），否则与屋面叠成红斑；
+        # 但必须填——只描线会让戗脊浮在屋面外，看着像檐口没合拢。
+        faces.append(_F(tuple(q), kind, alpha=(_ral(0, sgn) if sgn > 0 else 28)))
         for i in range(1, 7):
             t = i / 7.0
             y0 = -yh + 2 * yh * t
@@ -1232,15 +1232,6 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
             _a, _b = _ep[k], _ep[k + 1]
             lines.append((((xe, _a, _zof(0.0, xe, _a)), (xe, _b, _zof(0.0, xe, _b))),
                           ACCENT_DEEP, 2.0, True))
-        # 前 / 后长檐的檐口封边
-        for _sg in (-1, 1):
-            _pts = []
-            for k in range(9):
-                xx = A0 + (A1 - A0) * k / 8.0
-                yy = _sg * yh
-                _pts.append((xx, yy, _zof(0.0, xx, yy) + 0.006))
-            for k in range(len(_pts) - 1):
-                lines.append((_pts[k], _pts[k + 1], ACCENT_DEEP, 2.0, True))
 
     # 山花：只画**近端**（山花是实墙，本来就该不透明；远端是透过屋面的另一面，画了只会叠出深红）
     gx = XG1 if XG1 > 0 else XG0          # 近端在 +x（本轴测里 +x 靠前）
@@ -1249,10 +1240,11 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
     # 山花：两面都要填（不填，屋面在这两个三角处就是两个洞 → 透出纸色像"缺角"）。
     # 用与屋面同一色系（accent），近端实、远端淡；这样既不缺口也不出现异色斑块。
     faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)),
-                    'mass', alpha=235, fill=(224, 200, 194)))
+                    'accent', alpha=58))
     _gx2 = XG0 if gx == XG1 else XG1
-    faces.append(_F(((_gx2, -BG, HS), (_gx2, BG, HS), (_gx2, 0.0, ridge_z)),
-                    'mass', alpha=120, fill=(234, 216, 210)))
+    # 远端山花不用填：远端撒头已经把它下面的开口封住，再填只会在屋面上多一块淡红
+    lines.append((((_gx2, -BG, HS), (_gx2, 0.0, ridge_z)), ACCENT_DEEP, 1.2, True))
+    lines.append((((_gx2, BG, HS), (_gx2, 0.0, ridge_z)), ACCENT_DEEP, 1.2, True))
     lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
     faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
                     'body', alpha=235, fill=(206, 176, 152)))
