@@ -770,6 +770,13 @@ def _frustum_rect(cx, cy, hx0, hy0, hx1, hy1, z0, z1, kind='body'):
     return out
 
 
+def _bar(cx, cy, ux, uy, L, w, z0, z1, kind='body'):
+    """直方梁：栿（乳栿/四椽栿/抹角栿）与角梁用它——梁端不卷杀，是齐头。"""
+    prof = [(-L / 2.0, z0), (L / 2.0, z0), (L / 2.0, z1), (-L / 2.0, z1)]
+    tx, ty = -uy, ux
+    return _slab((cx, cy), (ux, uy), (tx, ty), prof, w, kind)
+
+
 def _dou3(cx, cy, z0, half, hz, kind='body', ear=0.30, ping=0.20, cont=0.50,
           taper=0.62, hy=None):
     """斗：耳（上）／平（中）／欹（下，向下收分）。三段的水平投影不一样。
@@ -2847,9 +2854,62 @@ def build_dian(p):
     # 金柱与梁架
     ihw, ihd = hw - bay, hd - bayd * 0.5
     ip = [(-ihw, -ihd), (ihw, -ihd), (ihw, ihd), (-ihw, ihd)]
+    # 厅堂做法的金柱要顶到「四椽栿底皮」——栿在斗栱 51 分° 处，柱头也升到那里
+    _zcol_top = z1
+    if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
+        _zcol_top = z1 + 51 * (bh / (95.0 if bk == 'caifen' else 116.0))
     for (x, y) in ip:
-        f += column(x, y, ph, z1, 0.17, base_type=cb, shaft=sh)
+        f += column(x, y, ph, _zcol_top, 0.17, base_type=cb, shaft=sh)
     cal.append({'at': (xs[1], hd, ph + colh * 0.55), 'label': '金柱'})
+
+    # 乳栿 / 四椽栿：栿头就是「第二跳华栱」的里端（南禅寺：四椽栿尾伸出檐外砍成华栱）。
+    # 栿顶与华栱二同高（51–72 分°），所以图上栿与华栱二自然咬在一起，不再各画各的。
+    if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
+        _F2 = bh / (95.0 if bk == 'caifen' else 116.0)
+        _fz0, _fz1 = z1 + 51 * _F2, z1 + 72 * _F2
+        _prev = _PART[0]; part('梁架')
+        _fw = 11 * _F2                                  # 栿厚 = 材厚 11 分°
+        for x in xs:
+            for _sg in (-1, 1):
+                _yc = _sg * (hd + ihd) * 0.5
+                f += _bar(x, _yc, 0.0, float(_sg), abs(hd - ihd), _fw, _fz0, _fz1)
+            if ihd > 0.05:
+                f += _bar(x, 0.0, 0.0, 1.0, 2.0 * ihd, _fw, _fz0, _fz1)
+        # 抹角栿：转角处把两根相邻的檐柱头斜着连起来（斜栿，45° 方向）
+        for _sx in (-1, 1):
+            for _sy in (-1, 1):
+                _ax_, _ay_ = _sx * (hw - bay * 0.5), _sy * hd
+                _bx_, _by_ = _sx * hw, _sy * (hd - bayd * 0.5)
+                _dx, _dy = _bx_ - _ax_, _by_ - _ay_
+                _L = ( _dx ** 2 + _dy ** 2) ** 0.5
+                if _L < 0.05:
+                    continue
+                f += _bar((_ax_ + _bx_) * 0.5, (_ay_ + _by_) * 0.5,
+                          _dx / _L, _dy / _L, _L, _fw, _fz0, _fz1)
+        part(_prev)
+
+    # 大角梁：从角柱头（转角铺作处）斜出到檐角，是歇山转角唯一承托翼角的构件。
+    # 简化：单根直梁，未画子角梁/续角梁与生头木。
+    if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
+        _F3 = bh / (95.0 if bk == 'caifen' else 116.0)
+        _pr3 = float(p.get('eave_out', 0.19)) * bays * bay
+        _ex3 = float(p.get('eave_out_x', 0.55)) * bays * bay
+        _prev = _PART[0]; part('梁架')
+        for _sx in (-1, 1):
+            for _sy in (-1, 1):
+                _p0 = (_sx * hw, _sy * hd, z1 + 72 * _F3)
+                _p1 = (_sx * (hw + _ex3), _sy * (hd + _pr3), z1 + 6 * _F3)
+                _dx, _dy, _dz = (_p1[0] - _p0[0], _p1[1] - _p0[1], _p1[2] - _p0[2])
+                _Lxy = ( _dx ** 2 + _dy ** 2) ** 0.5
+                if _Lxy > 0.05:
+                    _w = 15 * _F3
+                    _h = 12 * _F3
+                    # 一根斜梁：剖面在 (u,z) 平面里是斜四边形，不是若干水平短梁
+                    _prof = [(0.0, _p0[2]), (_Lxy, _p1[2]),
+                             (_Lxy, _p1[2] + _h), (0.0, _p0[2] + _h)]
+                    f += _slab((_p0[0], _p0[1]), (_dx / _Lxy, _dy / _Lxy),
+                               (-_dy / _Lxy, _dx / _Lxy), _prof, _w)
+        part(_prev)
 
     # 檐椽：透明屋面下无法用「画在屋面上」的方式表达（会成条纹），暂缺，见 CHANGELOG
     # 檐椽：3/4 轴测 + 半透明屋面这个组合下画不准（试过线/直板/随坡板三版），
