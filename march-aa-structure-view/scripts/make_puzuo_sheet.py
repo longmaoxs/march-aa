@@ -109,6 +109,25 @@ def main():
     zdraw.paint(cv, faces, ax2, depth_w=(0.62, 0.62, 0.48))
     cv.text((ax0 + ax1) // 2, ay1 + int(26 * ts), '轴测', f_l, SP.INK3, anchor='mt')
 
+    # ── 剖切端面：沿檐面的构件（泥道栱/柱头枋/牛脊枋/橑檐枋）被剖到，端面打 45° 剖面线
+    _cut_members = ('泥道栱', '柱头枋', '牛脊枋', '橑檐枋')
+    for f in faces:
+        q, kd, mt = SP._fs(f)
+        if mt.get('member') not in _cut_members:
+            continue
+        # 只取"正对观察方向"的那张端面（法向≈檐面方向），其余是侧面
+        us = [ax.pt(p)[0] for p in q]
+        vs = [ax.pt(p)[1] for p in q]
+        if max(us) - min(us) > k * 0.30 or max(vs) - min(vs) < 2:
+            continue
+        x0, x1 = min(us), max(us)
+        y0, y1 = min(vs), max(vs)
+        _step = max(6.0, k * 0.014)
+        yy = y0
+        while yy < y1:
+            cv.line([(x0, yy), (x1, yy + (x1 - x0) * 0.6)], SP.INK3, 1.1)
+            yy += _step
+
     # ── 构件编号（按 member 归组，取该组在立面里的最右点做锚）
     from collections import OrderedDict
     groups = OrderedDict()
@@ -146,7 +165,35 @@ def main():
         cv.text(lx, ty, str(i), f_num, SP.ACCENT, anchor='mm')
         cv.text(lx + int(40 * ts), ty, nm, f_mark, SP.INK, anchor='lm')
 
-    # 尺寸链下一版再做（要按图上像素反算，先留文字说明）
+    # ── 尺寸链（按图上像素反算：1 分° = k * F 像素）
+    Fm = (z1 - z0) / 95.0
+    pxf = k * Fm
+    f_dim2 = SP.font('hei', int(24 * ts))
+    _ps2 = [ax.pt(p) for p in _ps]
+    u_c = ax.pt((_cx, _cy, 0))[0]             # 这朵铺作的柱心（不是原点！）
+    v_bot = max(v for (_, v) in _ps2)
+    v_top = min(v for (_, v) in _ps2)
+    u_min = min(u for (u, _) in _ps2)
+    # 水平：出跳 27 / 20 分°
+    yb = min(v_bot + int(34 * ts), int(H * 0.862))
+    _u_prev = u_c
+    for fen, lbl in ((27, '27 分°'), (47, '20 分°')):
+        ux = u_c + pxf * fen
+        cv.line([(_u_prev, yb), (ux, yb)], SP.INK3, 2)
+        for uu in (_u_prev, ux):
+            cv.line([(uu, yb - int(7 * ts)), (uu, yb + int(7 * ts))], SP.INK3, 1.6)
+        cv.text((_u_prev + ux) / 2, yb + int(8 * ts), lbl, f_dim2, SP.INK3, anchor='mt')
+        _u_prev = ux
+    cv.line([(u_c, yb - int(16 * ts)), (u_c, v_top)], SP.INK3, 1.2)
+    # 竖直：栌斗 20 / 足材 21 / 单材 15
+    xl = u_min - int(46 * ts)
+    for (f0, f1, lbl) in ((0, 20, '20'), (20, 41, '足材 21'), (51, 66, '单材 15')):
+        y0 = ax.pt((0, 0, z0 + f0 * Fm))[1]
+        y1 = ax.pt((0, 0, z0 + f1 * Fm))[1]
+        cv.line([(xl, y0), (xl, y1)], SP.INK3, 2)
+        for yy in (y0, y1):
+            cv.line([(xl - int(7 * ts), yy), (xl + int(7 * ts), yy)], SP.INK3, 1.6)
+        cv.text(xl - int(10 * ts), (y0 + y1) / 2, lbl, f_dim2, SP.INK3, anchor='rm')
 
     # ── 说明 + 比例尺 + logo
     fy = int(H * 0.895)
