@@ -39,7 +39,7 @@ SUB_PX = 44             # 「善化寺三圣殿 · 金 · 山西大同」
 TITLE_DY = 236          # 副行相对标题顶的偏移
 SUB_DY = 372
 
-C, S, ZK = 0.900, 0.455, 1.18   # 视角：低视角 + 垂直拉伸，宽高比 ≈1.34:1
+C, S, ZK = 0.866, 0.500, 0.950  # 视角与正稿完全一致：颜色/密度才能一致
 ROOF_ALPHA = 1.0          # 与正稿一致：不额外压深
 GREY_ROOF = (205, 199, 190)
 SCREEN_FILL = (228, 222, 210)
@@ -60,7 +60,7 @@ def font(size: int) -> ImageFont.FreeTypeFont:
 
 
 def build_model(job: dict) -> dict:
-    SP.ROOF_LINES = False
+    SP.ROOF_LINES = True       # 与正稿一致：保留瓦垄细线，屋面才不是一块平红
     SP.ROOF_ALPHA = ROOF_ALPHA
     return SP.BUILDERS[job['family']](job.get('params', {}))
 
