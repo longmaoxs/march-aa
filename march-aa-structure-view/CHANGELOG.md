@@ -1,3 +1,20 @@
+## v0.9.0（2026-11-29）
+
+补齐 roadmap 里「几何保真」与「输出形态」两组要害缺口。
+
+- **A1 下昂**：新增 `style='ang'`（双下昂，唐辽做法）。`_slab()` 把竖向剖面（内尾高、外端低、昂嘴带尖）沿切向拉伸成斜构件，`_ang_profile()` 生成剖面，尖端落一斗交枋。
+- **A2 横栱层级**：`bracket_set()` 重写，按「栌斗 → 泥道栱 → 泥道慢栱 → 跳头斗 → 瓜子栱 → 慢栱 → 令栱 → 耍头」八件套排序叠加；`chong=True` 出重栱计心，`chong=False` 出单栱偷心（`touxin`）。转角铺作 `mode='zj'` 三向出跳、45° 那支出昂且加长 34%。
+- **A3 举折**：`roof_xieshan(..., curve=P)` / `roof_hip(..., curve=P)` 支持 `z ∝ t^P` 的凹曲屋面（P=1.0 为直坡，默认不变）；主坡按 `bands` 分带渲染。**轴测里默认 1.0**——举折的价值在剖面，轴测看不出反而丢脊线。
+- **A4 推山**：`params.tuishan` 让庑殿正脊向两端外推（`_tx = hw*_rr + tuishan`），`juzhe` 同时作用于推山屋面。
+- **A5 侧脚 + 生起**：`prism_lean()` 让柱子上小下大、柱头朝内倾；`column(lean=...)`；`params.cejiao`（侧脚比例）+ `params.shengqi`（角柱升高），`_rv()` 按 `max(|x|/hw,|y|/hd)^1.2` 抬角柱、`_lv()` 收回柱头。
+- **B1 构件拓扑**：`graph_from_faces()` 由面片反推「构件 → 支座」有向图（同层按 z 聚集，避免额枋与撩檐枋被并成一个节点），模型返回 `model['graph']`。
+- **B2 传力链自动推导**：`auto_chain()` 每层取标高最高的构件串成中轴折线，链路单调向下、不再手写坐标；南禅寺实测 `正脊→梁架→斗拱→柱身→台基`。
+- **B3 构造层**：每个面带 `meta['layer']`（1 台基 / 2 柱网墙体 / 3 斗拱额枋 / 4 梁架檩椽 / 5 屋面脊饰）；爆炸图优先按 layer 切层，切不动才退回按标高切。
+- **B4 剖面图**：新增 `scripts/section.py`（`--axis x|y --at`），真实剖切：Sutherland-Hodgman 裁剪 + 剖切环光栅化泛洪取内部 + 45° 剖面线；薄壳（屋面/脊/门）只描粗线不填充。`python scripts/section.py --json assets/samples/nanchansi.json --axis x --at 0 --out out/sec.png`
+- **C4 批量出图**：新增 `scripts/batch.py`，一条命令跑完全部样本的四种图（结构图 / 首图 / 爆炸图 / 剖面），失败不中断并打汇总表：`python scripts/batch.py --out out/batch`（实测 54 项全通过）。
+- 文档：`references/algorithms.md` 增补下昂剖面、横栱八件套、侧脚生起公式、举折推山、构造层表、拓扑与传力链、剖切算法七节；`references/roadmap.md` 勾掉 v0.9 项。
+- 样本：南禅寺 `components.bracket` 改 `ang`，新增 `cejiao 0.012`、`shengqi 0.10`；`check.py` 20/20。
+
 ## v0.8.4（2026-11-29）
 
 - 新增 **`references/roadmap.md`**：能力盘点与扩展路线。

@@ -21,7 +21,7 @@
     "plat_h": 1.1,
     "components": {
       "column_base": "lianban",
-      "bracket": "yidou3sheng",
+      "bracket": "ang",
       "ridge_orn": "chiwei",
       "column_shaft": "round",
       "arch_beam": "lan_e",
@@ -37,7 +37,9 @@
     "eave_out_x": 0.19,
     "shoushan": 2.8,
     "efang_h": 0.34,
-    "bracket_proj": 0.95
+    "bracket_proj": 0.95,
+    "cejiao": 0.012,
+    "shengqi": 0.1
   },
   "view": "axo",
   "z_ratio": 0.82,

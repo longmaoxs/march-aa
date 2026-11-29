@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>把一张古建照片，变成一张能讲清「它怎么站住」的透明构造图</b><br>
-  <sub>v0.8.3 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
+  <sub>v0.9.0 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
 </p>
 
 ---
@@ -245,6 +245,10 @@ python scripts/structure_plate.py --json draft.json --out out/x.png
 | 12–13 | 编号三条铁律、版式与字号缩放 |
 | 14–16 | 爆炸图切层与透明度补偿、首图、回归自检 |
 | 17 | **参数 → 影响哪根构件**的速查表（改参数前先查这张） |
+| 18 | 下昂剖面 `_ang_profile`、横栱八件套叠加次序 |
+| 19 | 侧脚 / 生起公式、举折 `curve=P` 与推山 |
+| 20 | 构造层 `layer` 表、构件拓扑 `graph_from_faces`、传力链 `auto_chain` |
+| 21 | 剖切算法（Sutherland–Hodgman + 掩膜泛洪 + 剖面线） |
 
 一句话版本的三条法则仍在下面「三条画法法则」，两份文档不重复。
 
@@ -263,6 +267,27 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 - `--opaque` 同时出实心版（像模型照片，适合当正文入口图）；
 - 换建筑只换 `--json` 和三个文案，**不要再逐张调版式**。
 
+### 出剖面图
+
+```bash
+python scripts/section.py --json assets/samples/nanchansi.json \
+    --axis x --at 0 --out out/sec.png
+```
+
+`--axis y` 是横剖（垂直檐口方向，切过前檐柱列），`--axis x` 是纵剖（沿进深，切过明间中心）。
+真实剖切：面片被剖切面裁掉、断口填色并画 45° 剖面线，屋面/脊/门这些薄壳只描粗线（不填，避免假厚度）。
+
+### 一次跑完全部样本
+
+```bash
+python scripts/batch.py --out out/batch            # 54 项，四种图
+python scripts/batch.py --only nanchansi,sansheng  # 只跑两个
+python scripts/batch.py --skip exploded,section    # 跳过某几种
+```
+
+每个样本产出 `_plate.png`（结构图）/ `_cover.jpg`（首图）/ `_exploded.png`（有照片才出）/ `_section.png`；
+单项失败不中断，末尾打 PASS/FAIL 汇总表。
+
 跑回归：`python3 scripts/check.py`（20 个样本全渲一遍，逐条断言 QA 行为 OK）。
 
 ## 目录
@@ -274,6 +299,9 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 ├── scripts/
 │   ├── structure_plate.py    # 几何 + 画法 + 版式（单文件，无外部依赖除 numpy/Pillow）
 │   ├── make_cover.py         # 小红书首图（按 references/cover-style.md 出 1080×1440）
+│   ├── make_exploded_pair.py # 照片 + 分层爆炸双栏（按构造层切）
+│   ├── section.py            # 剖面图（真实剖切 + 剖面线）
+│   ├── batch.py              # 批量出图（四种图 × 全部样本）
 │   └── analyze_photo.py      # 照片测量（只量尺，不下结论）
 ├── references/
 │   ├── algorithms.md        # 构件算法 · 画法 · 绘制次序（改代码前先读）
@@ -295,22 +323,25 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 
 > 示例成图不放在仓库里，见 `docs/preview/`；`out/` 是本地跑出来的输出目录，已被 `.gitignore` 忽略。
 
-## 现在做到哪了（v0.8.3）
+## 现在做到哪了（v0.9.0）
 
 **能用的**：七类形制都能出图（含五孔石拱桥）；轴测与正立面两种视角；构件编号 + 作用注 +
 画法图例 + 比例尺 + 尺寸注记；4 种画幅（3:4 / 1:1 / 4:3 / 9:16）；照片→形制的前五步；
 照片卡按原图比例显示（横图不会被裁成竖版）。
 
+**v0.9 起还能**：双下昂（唐辽）与横栱八件套、侧脚生起、举折曲线与推山参数、
+构造层 `layer` 驱动的爆炸切层、构件拓扑与自动传力链、真实剖切剖面图、一条命令批量出图。
+
 **编号标注**：v0.7 起坐标由「实际绘制顺序的可见像素」反算（`scripts/fit_callouts.py`），
 样本可用 `callout_xy` 手工覆盖；规则见 `references/callouts.md`。
 
-**还差的**（写在 `CHANGELOG.md`）：
+**还差的**（完整清单见 [`references/roadmap.md`](references/roadmap.md)）：
 
-- 五孔桥的图版式偏空（40 m 长的桥放进 4:3 只占中间一条），主体还没上移；
-- 爆炸图缺贯穿各层的竖向虚线引线；
-- 构件图说（第三张图）里屋面是玻璃罩，梁架、檩椽透过它发虚；
+- 五孔桥的图版式偏空（40 m 长的桥放进 4:3 只占中间一条）；
+- 山花/博风板的真实厚度、瓦作（筒瓦板瓦分件）还没做；
+- 平面图、构件详图（斗拱大样）未做；
 - 其余样本还没逐个跑 `fit_callouts` 补坐标；
-- 斗拱三跳横拱未连成连续横带；鸱尾鳍根与脊身没有完全咬合。
+- `hall_qing` 的编号锚点自身聚堆（16 朵斗拱挨太近）。
 
 ## 关于 march-aa
 
@@ -319,7 +350,7 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 
 | 技能 | 做什么 | 状态 |
 |---|---|---|
-| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.7 |
+| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.9 |
 | `march-aa-exploded-plate` | 分层爆炸图 | v1.1 |
 
 ## 许可

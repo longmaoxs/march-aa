@@ -211,6 +211,16 @@ def _shade(n):
 _PART = [None]
 _PART_TARGET = [None]
 
+# 构造层：1 台基 · 2 柱网墙体 · 3 铺作额枋 · 4 梁架檩椽 · 5 屋面脊饰
+# 爆炸图按 layer 切，不再按 z 标高硬切（斗栱与额枋因此能分开）
+_LAYER = {
+    '台基': 1, '踏道': 1, '桥台': 1, '桥面': 1,
+    '柱础': 2, '柱身': 2, '墙体': 2, '门窗': 2, '栏杆': 2, '栏板望柱': 2, '砖石': 2,
+    '额枋': 3, '斗拱': 3,
+    '梁架': 4, '檩椽': 4, '天花': 4,
+    '屋面': 5, '正脊': 5, '脊饰': 5, '宝顶': 5, '拱券': 3,
+}
+
 
 def part(name):
     """设定当前正在生成的构件名，随后 _F 生成的面都会带上它。"""
@@ -223,6 +233,9 @@ def _F(quad, kind='body', **kw):
     meta.update(kw)
     if _PART[0] and 'part' not in meta:
         meta['part'] = _PART[0]
+        _ly = _LAYER.get(_PART[0])
+        if _ly and 'layer' not in meta:
+            meta['layer'] = _ly
     return (tuple(quad), kind, meta)
 
 
@@ -287,20 +300,45 @@ def prism(cx, cy, r, z0, z1, n=12, rot=math.pi / 12, kind='body', r_top=None, sl
     return out
 
 
+def prism_lean(cx, cy, r, z0, z1, lean=(0.0, 0.0), n=12, rot=math.pi / 12,
+               kind='body', r_top=None, slim=False):
+    """柱身：柱脚在 (cx,cy)，柱头偏移 lean —— 用于侧脚（柱头内倾）。"""
+    rt = r if r_top is None else r_top
+    lx, ly = float(lean[0]), float(lean[1])
+    bot = [(cx + r * math.cos(rot + 2 * math.pi * i / n),
+            cy + r * math.sin(rot + 2 * math.pi * i / n)) for i in range(n)]
+    top = [(cx + lx + rt * math.cos(rot + 2 * math.pi * i / n),
+            cy + ly + rt * math.sin(rot + 2 * math.pi * i / n)) for i in range(n)]
+    out = [_F(tuple((p[0], p[1], z1) for p in top), kind),
+           _F(tuple((p[0], p[1], z0) for p in reversed(bot)), kind)]
+    for i in range(n):
+        j = (i + 1) % n
+        out.append(_F(((bot[i][0], bot[i][1], z0), (bot[j][0], bot[j][1], z0),
+                       (top[j][0], top[j][1], z1), (top[i][0], top[i][1], z1)),
+                      kind, edge=0.0 if slim else None))
+    return out
+
+
 def column(cx, cy, z0, z1, r=0.13, base=True, kind='body', base_type='fupen',
-           shaft='round'):
-    """柱 + 柱础。base_type 见 components.md；shaft: round|octagon|square|suo"""
+           shaft='round', lean=(0.0, 0.0)):
+    """柱 + 柱础。base_type 见 components.md；shaft: round|octagon|square|suo
+
+    lean: 柱头相对柱脚的偏移 (dx,dy)，用于侧脚（柱头内倾）。
+    """
     _prev = _PART[0]; part('柱身')
     if shaft == 'octagon':
-        out = prism(cx, cy, r * 1.06, z0, z1, n=8, kind=kind, slim=True)
+        out = prism_lean(cx, cy, r * 1.06, z0, z1, lean, n=8, kind=kind, slim=True)
     elif shaft == 'square':
-        out = prism(cx, cy, r * 1.18, z0, z1, n=4, kind=kind, slim=True)
+        out = prism_lean(cx, cy, r * 1.18, z0, z1, lean, n=4, kind=kind, slim=True)
     elif shaft == 'suo':          # 梭柱：下粗上细，中段略鼓
         zb = z0 + (z1 - z0) * 0.42
-        out = prism(cx, cy, r * 1.07, z0, zb, n=12, kind=kind, slim=True)
-        out += prism(cx, cy, r * 0.99, zb, z1, n=12, kind=kind, slim=True)
+        k = (zb - z0) / max(1e-6, z1 - z0)
+        out = prism_lean(cx, cy, r * 1.07, z0, zb, (lean[0] * k, lean[1] * k),
+                         n=12, kind=kind, slim=True)
+        out += prism_lean(cx + lean[0] * k, cy + lean[1] * k, r * 0.99, zb, z1,
+                          (lean[0] * (1 - k), lean[1] * (1 - k)), n=12, kind=kind, slim=True)
     else:
-        out = prism(cx, cy, r, z0, z1, n=12, kind=kind, slim=True)
+        out = prism_lean(cx, cy, r, z0, z1, lean, n=12, kind=kind, slim=True)
     if not base:
         _PART[0] = _prev
         return out
@@ -609,65 +647,124 @@ def _band_half(x, y, tx, ty, pts):
     return max(0.44, min(2.4, min(d) * 0.50))
 
 
-def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt'):
-    """斗拱。
+def _slab(base, dxy, txy, prof, w, kind='body'):
+    """竖向平面内的多边形 prof=[(u,z)] 沿 txy 方向拉伸出厚度 w 的板。
 
-    mode='zt' 柱头铺作：只朝檐外一个方向出跳，出跳短、体量小（唐辽一朵很紧凑）
-    mode='zj' 转角铺作：角柱上，正面/山面双向 + 45° 角华栱，平面像一朵十字花
-    style: jixin(计心造) | touxin(偷心造) | yidou3sheng(一斗三升) | xiegong
+    用于下昂：u 沿出跳方向、z 为高度，剖面自带昂嘴尖角。
     """
-    _prev = _PART[0]; part('斗拱')
-    h = z1 - z0
+    bx, by = base
+    dx, dy = dxy
+    tx, ty = txy
+    L = [(bx + dx * u - tx * w * 0.5, by + dy * u - ty * w * 0.5, z) for (u, z) in prof]
+    R = [(bx + dx * u + tx * w * 0.5, by + dy * u + ty * w * 0.5, z) for (u, z) in prof]
+    out = [_F(tuple(reversed(L)), kind), _F(tuple(R), kind)]
+    n = len(prof)
+    for i in range(n):
+        j = (i + 1) % n
+        out.append(_F((L[i], L[j], R[j], R[i]), kind))
+    return out
+
+
+def _dou(cx, cy, z0, half, hz, kind='body'):
+    """斗（方形小木块）。"""
+    return box(cx - half, cy - half, z0, cx + half, cy + half, z0 + hz, kind)
+
+
+def _ang_profile(u0, z0, u1, z1, th, tip=0.15):
+    """下昂剖面：内尾高、外端低，外端削成昂嘴尖。"""
+    return [(u0, z0), (u1, z1), (u1 + tip, z1 - th * 0.45),
+            (u1 - tip * 0.20, z1 + th), (u0, z0 + th)]
+
+
+def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
+                chong=True):
+    """斗拱（铺作）。
+
+    mode='zt' 柱头铺作：只朝檐外一个方向出跳
+    mode='zj' 转角铺作：角柱上，正面/山面双向 + 45° 角华栱/角昂
+    style:
+      jixin       计心重栱造（泥道栱 + 泥道慢栱 + 瓜子栱 + 令栱 + 慢栱）
+      dan         单栱造（只有泥道栱 + 令栱）
+      touxin      偷心造（跳头不放横栱）
+      ang         下昂（唐辽）：两跳都用斜昂，昂嘴外伸，耍头压在令栱上
+      yidou3sheng 一斗三升（最简单的承托）
+      xiegong     斜栱（45° 斜出）
+    chong: True 重栱造（慢栱叠在瓜子栱/泥道栱上）
+    """
+    _prev = _PART[0]
+    part('斗拱')
+    h = max(1e-6, z1 - z0)
     cx = sum(q[0] for q in pts) / float(len(pts))
     cy = sum(q[1] for q in pts) / float(len(pts))
+    TH = h * 0.13                      # 栱/昂的标准厚度
+    Z = lambda f: z0 + h * f
 
     if style == 'xiegong':                 # 斜拱：45° 斜出的两跳
-        import math as _m
         out = []
-        out += prism(cx, cy, 0.22, z0, z0 + h * 0.30, n=8, kind=kind)
+        out += prism(cx, cy, 0.22, z0, Z(0.30), n=8, kind=kind)
         for k in range(2):
-            zz = z0 + h * (0.36 + k * 0.30)
+            zz = Z(0.36 + k * 0.30)
             ln2 = proj * (0.55 - k * 0.12)
             for sg in (-1.0, 1.0):
-                dx, dy = _m.cos(_m.pi / 4) * sg * ln2, _m.sin(_m.pi / 4) * sg * ln2
+                dx, dy = math.cos(math.pi / 4) * sg * ln2, math.sin(math.pi / 4) * sg * ln2
                 out += box(cx + dx - 0.06, cy + dy - 0.06, zz,
-                           cx + dx + 0.06, cy + dy + 0.06, zz + h * 0.11, kind)
+                           cx + dx + 0.06, cy + dy + 0.06, zz + TH, kind)
+        _PART[0] = _prev
         return out
 
     if style == 'yidou3sheng':
         out = []
         for (x, y) in pts:
-            out += box(x - 0.15, y - 0.15, z0, x + 0.15, y + 0.15, z0 + h * 0.55, kind)
+            out += _dou(x, y, z0, 0.15, h * 0.55, kind)
             vx, vy = x - cx, y - cy
             L = math.hypot(vx, vy) or 1.0
             vx, vy = vx / L, vy / L
             tx, ty = -vy, vx
             for d in (-0.30, 0.0, 0.30):
                 out += _plank(x + tx * d, y + ty * d, tx, ty, 0.24, 0.10,
-                              z0 + h * 0.55, z0 + h * 0.92, kind)
-        return out
-
-    out = []
-    if mode == 'zj':
-        # ── 转角铺作：三个方向各出两跳，中心斗更大，整体只占角上一小块
-        # 转角：中心是更大的一朵栌斗
-        out += box(cx - 0.26, cy - 0.26, z0, cx + 0.26, cy + 0.26, z0 + h * 0.38, kind)
-        sgx = 1.0 if cx >= 0 else -1.0
-        sgy = 1.0 if cy >= 0 else -1.0
-        # 三个方向：正面（±x）、山面（±y）、以及 45° 角华栱；45° 那支出得最长，这是转角铺作的记号
-        dirs = [(sgx, 0.0, 1.00), (0.0, sgy, 1.00), (sgx * 0.7071, sgy * 0.7071, 1.34)]
-        for (dx, dy, mul) in dirs:
-            for i in range(2):
-                reach = proj * (0.46 + 0.34 * i) * mul
-                zz = z0 + h * (0.38 + i * 0.28)
-                out += _plank(cx + dx * reach * 0.5, cy + dy * reach * 0.5,
-                              dx, dy, reach, 0.24, zz, zz + h * 0.16, kind)
-                out += box(cx + dx * reach - 0.13, cy + dy * reach - 0.13, zz + h * 0.16,
-                           cx + dx * reach + 0.13, cy + dy * reach + 0.13, zz + h * 0.34, kind)
+                              Z(0.55), Z(0.55) + TH, kind)
         _PART[0] = _prev
         return out
 
-    # ── 柱头铺作：单向出跳，紧凑
+    out = []
+
+    # ────────────────────────────── 转角铺作
+    if mode == 'zj':
+        sgx = 1.0 if cx >= 0 else -1.0
+        sgy = 1.0 if cy >= 0 else -1.0
+        out += _dou(cx, cy, z0, 0.26, h * 0.38, kind)
+        # 正、山两面首层横栱（泥道栱）＋其上慢栱
+        for (dx, dy) in ((sgx, 0.0), (0.0, sgy)):
+            tx, ty = -dy, dx
+            out += _plank(cx + tx * 0.0, cy + ty * 0.0, tx, ty, 0.92, 0.18,
+                          Z(0.38), Z(0.38) + TH, kind)
+            if chong and style not in ('dan', 'touxin'):
+                out += _plank(cx, cy, tx, ty, 1.10, 0.18, Z(0.38) + TH, Z(0.38) + 2 * TH, kind)
+        # 三个方向：正面（±x）、山面（±y）、45° 角华栱（或角昂）；45° 出得最长
+        dirs = [(sgx, 0.0, 1.00), (0.0, sgy, 1.00), (sgx * 0.7071, sgy * 0.7071, 1.34)]
+        for (dx, dy, mul) in dirs:
+            tx, ty = -dy, dx
+            diag = abs(mul - 1.34) < 1e-6
+            for i in range(2):
+                reach = proj * (0.46 + 0.34 * i) * mul
+                if style == 'ang' and (diag or i == 1):
+                    zt_ = Z(0.38 + i * 0.30)
+                    prof = _ang_profile(-0.28, zt_ + h * 0.20, reach, zt_, TH, tip=TH * 1.1)
+                    out += _slab((cx, cy), (dx, dy), (tx, ty), prof, 0.24, kind)
+                    zz = zt_
+                else:
+                    zz = Z(0.38 + i * 0.28)
+                    out += _plank(cx + dx * reach * 0.5, cy + dy * reach * 0.5,
+                                  dx, dy, reach, 0.24, zz, zz + TH * 1.2, kind)
+                out += _dou(cx + dx * reach, cy + dy * reach, zz + TH * 1.2, 0.13, h * 0.18, kind)
+                if style not in ('touxin',) and (i == 1 or style == 'jixin'):
+                    out += _plank(cx + dx * reach, cy + dy * reach, tx, ty,
+                                  0.66 if i == 0 else 0.92, 0.18,
+                                  zz + TH * 1.2 + h * 0.18, zz + TH * 1.2 + h * 0.18 + TH, kind)
+        _PART[0] = _prev
+        return out
+
+    # ────────────────────────────── 柱头铺作
     for (x, y) in pts:
         vx, vy = x - cx, y - cy
         L = math.hypot(vx, vy) or 1.0
@@ -677,22 +774,60 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt'):
             tx, ty = (1.0 if tx >= 0 else -1.0), 0.0
         else:
             tx, ty = 0.0, (1.0 if ty >= 0 else -1.0)
-        # 栌斗（坐斗）只一个，坐在柱头
-        out += box(x - 0.19, y - 0.19, z0, x + 0.19, y + 0.19, z0 + h * 0.26, kind)
-        # 两跳华栱：向外伸出的水平薄板（宽 0.20、厚 h*0.14），俯视能看出层层出跳
+        out += _dou(x, y, z0, 0.19, h * 0.24, kind)          # 栌斗
+        # 泥道栱（横向，压在栌斗上）+ 泥道慢栱
+        out += _plank(x, y, tx, ty, _band_half(x, y, tx, ty, pts) * 1.6, 0.18,
+                      Z(0.24), Z(0.24) + TH, kind)
+        if chong and style not in ('dan', 'touxin'):
+            out += _plank(x, y, tx, ty, _band_half(x, y, tx, ty, pts) * 1.9, 0.18,
+                          Z(0.24) + TH, Z(0.24) + 2 * TH, kind)
+
+        if style == 'ang':
+            # 双下昂：两跳都是斜昂，内尾高、外端削昂嘴
+            tips = []
+            for i, (f_in, f_out, mul) in enumerate(((0.62, 0.30, 0.80), (0.88, 0.50, 1.15))):
+                reach = proj * mul
+                prof = _ang_profile(-0.30, Z(f_in), reach, Z(f_out), TH, tip=TH * 1.15)
+                out += _slab((x, y), (vx, vy), (tx, ty), prof, 0.22, kind)
+                out += _dou(x + vx * reach, y + vy * reach, Z(f_out), 0.13, h * 0.18, kind)
+                tips.append((reach, Z(f_out)))
+            # 瓜子栱（第一跳头，短）+ 慢栱；令栱（最外跳，长）
+            if style not in ('touxin',):
+                r0, zz0 = tips[0]
+                out += _plank(x + vx * r0, y + vy * r0, tx, ty, 0.62, 0.18,
+                              zz0 + h * 0.18, zz0 + h * 0.18 + TH, kind)
+                if chong:
+                    out += _plank(x + vx * r0, y + vy * r0, tx, ty, 0.80, 0.18,
+                                  zz0 + h * 0.18 + TH, zz0 + h * 0.18 + 2 * TH, kind)
+                r1, zz1 = tips[1]
+                out += _plank(x + vx * r1, y + vy * r1, tx, ty, 0.96, 0.18,
+                              zz1 + h * 0.18, zz1 + h * 0.18 + TH, kind)
+                # 耍头：压在令栱上、再向外挑出一截（蚂蛔头）
+                out += _plank(x + vx * (reach * 0.55), y + vy * (reach * 0.55), vx, vy,
+                              reach * 1.10, 0.16, Z(0.66), Z(0.66) + TH * 0.8, kind)
+            _PART[0] = _prev
+            return out
+
+        # 华栱两跳（水平）
         for i in range(2):
             reach = proj * (0.55 + 0.34 * i)
-            zz = z0 + h * (0.26 + i * 0.30)
+            zz = Z(0.24 + i * 0.30)
             out += _plank(x + vx * reach * 0.5, y + vy * reach * 0.5, vx, vy,
-                          reach, 0.20, zz, zz + h * 0.14, kind)
-            out += box(x + vx * reach - 0.11, y + vy * reach - 0.11, zz + h * 0.14,
-                       x + vx * reach + 0.11, y + vy * reach + 0.11, zz + h * 0.30, kind)
-        if style != 'touxin':                        # 跳头横栱：只在最外一跳，短
-            zz = z0 + h * 0.92
-            out += _plank(x + vx * proj * 0.70, y + vy * proj * 0.70, tx, ty,
-                          0.62, h * 0.16, zz, zz + h * 0.16, kind)
+                          reach, 0.20, zz, zz + TH, kind)
+            out += _dou(x + vx * reach, y + vy * reach, zz + TH, 0.11, h * 0.16, kind)
+            if style == 'jixin' and i == 0:                  # 瓜子栱（第一跳头）
+                out += _plank(x + vx * reach, y + vy * reach, tx, ty, 0.60, 0.18,
+                              zz + TH + h * 0.16, zz + TH + h * 0.16 + TH, kind)
+                if chong:                                    # 慢栱
+                    out += _plank(x + vx * reach, y + vy * reach, tx, ty, 0.78, 0.18,
+                                  zz + TH + h * 0.16 + TH, zz + TH + h * 0.16 + 2 * TH, kind)
+        if style != 'touxin':                                # 令栱（最外跳，比瓜子栱长）
+            zz = Z(0.86)
+            out += _plank(x + vx * proj * 0.72, y + vy * proj * 0.72, tx, ty,
+                          0.92 if style == 'jixin' else 0.62, h * 0.16, zz, zz + TH, kind)
     _PART[0] = _prev
     return out
+
 
 def bracket_lines(pts, z0, z1, proj=0.42, mode='zt', kind='body'):
     """线描斗栱（方案 A）：只画骨架线，不画体块。
@@ -770,8 +905,8 @@ def bracket_lines(pts, z0, z1, proj=0.42, mode='zt', kind='body'):
 
 
 BASE_NAME = {'plain': '素平', 'fupen': '覆盆式', 'lianban': '宝装莲瓣', 'drum': '鼓镜', 'xumizuo': '须弥座'}
-BRACKET_NAME = {'jixin': '三跳计心造', 'touxin': '偷心造', 'yidou3sheng': '一斗三升',
-                'xiegong': '斜拱'}
+BRACKET_NAME = {'jixin': '重栱计心造', 'dan': '单栱造', 'touxin': '偷心造',
+                'ang': '双下昂（唐辽）', 'yidou3sheng': '一斗三升', 'xiegong': '斜拱'}
 RIDGE_NAME = {'chiwei': '鸱尾（唐式）', 'chiwen': '鸱吻（宋式）', 'zhengwen': '正吻（明清式）', 'none': ''}
 
 
@@ -957,7 +1092,8 @@ def roof_hip(x0, x1, yh, eave_z, tx0, tx1, ty, tz, bands=5, kind='accent', curve
     return faces, lines
 
 
-def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='accent', lift=0.0):
+def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
+                 kind='accent', lift=0.0, curve=1.0):
     """歇山：主坡（缺角梯形）+ 撒头 + 山花，三组面共用戗脊与山花底边，互不重叠。"""
     _prev = _PART[0]; part('屋面')
     faces, lines = [], []
@@ -976,25 +1112,59 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=3, kind='
         t = min(1.0, (abs(x) / _AX) * (abs(y) / _AY))
         return eave_z + lift * (t ** 2.6)
 
-    # 主坡（前后各一片）：檐口→山花底→脊端→对侧脊端→对侧山花底→檐口
+    # 主坡（前后各一片）：按举折曲线分带 —— 檐口平缓、近脊陡，凹曲面
+    # 参数化：t=0 檐口线 [A0,A1]，t=1 山花底 [XG0,XG1]；z(t) = eave + (HS-eave)·t^P
+    P = float(curve)
+    NB = max(2, int(bands))
+
+    def _yt(t):
+        return yh + (BG - yh) * t
+
+    def _zslope(t):
+        return eave_z + (HS - eave_z) * (t ** P)
+
+    def _xl(t):
+        return A0 + (XG0 - A0) * t
+
+    def _xr(t):
+        return A1 + (XG1 - A1) * t
+
+    _nb = 8
     for sgn in (-1, 1):
         y = yh * sgn
-        yb = BG * sgn
-        # 檐口边按 9 点采样，跟 _ez 的起翘曲线一致（否则线和面会错开一条"翘边"）
-        _nb = 8
-        _ev = [(A1 - (A1 - A0) * k / _nb, y) for k in range(_nb + 1)]
-        main = [(x, yy, _ez(x, yy)) for (x, yy) in _ev] + \
-               [(XG0, yb, HS), (XG0, 0.0, ridge_z), (XG1, 0.0, ridge_z), (XG1, yb, HS)]
-        faces.append(_F(main, kind, alpha=_ral(0, sgn)))
-        nt = max(3, int((A1 - A0) / 0.36))
+        al = _ral(0, sgn)
+        for i in range(NB):
+            t0, t1 = i / float(NB), (i + 1) / float(NB)
+            if i == 0:
+                # 檐口边按 9 点采样，跟 _ez 的起翘曲线一致（否则线与面错开一条"翘边"）
+                low = [(A1 - (A1 - A0) * k / _nb, y,
+                        _ez(A1 - (A1 - A0) * k / _nb, y)) for k in range(_nb + 1)]
+            else:
+                low = [(_xr(t0), _yt(t0) * sgn, _zslope(t0)),
+                       (_xl(t0), _yt(t0) * sgn, _zslope(t0))]
+            up = [(_xl(t1), _yt(t1) * sgn, _zslope(t1)),
+                  (_xr(t1), _yt(t1) * sgn, _zslope(t1))]
+            faces.append(_F(tuple(low + up), kind, alpha=al, edge=0.0))
+        # 上段坡（山花底 → 正脊）：x 不再收缩，只在 y 方向收到脊
+        for i in range(NB):
+            u0, u1 = i / float(NB), (i + 1) / float(NB)
+            y0 = BG + (0.0 - BG) * u0
+            y1 = BG + (0.0 - BG) * u1
+            z0 = HS + (ridge_z - HS) * (u0 ** P)
+            z1 = HS + (ridge_z - HS) * (u1 ** P)
+            faces.append(_F(((XG0, y0 * sgn, z0), (XG1, y0 * sgn, z0),
+                             (XG1, y1 * sgn, z1), (XG0, y1 * sgn, z1)), kind, alpha=al, edge=0.0))
+        # 瓦垄：沿举折曲线采样，x 在坡内按比例收缩
+        nt = max(3, int((A1 - A0) / 0.36)) if ROOF_LINES else 0
         for j in range(1, nt):
-            t = j / nt
-            xa = A0 + (A1 - A0) * t
-            # 檐口到脊的瓦垄：在山花底边处收
-            if xa < XG1:
-                lines.append((((xa, y, _ez(xa, y) + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
-            if xa > XG0:
-                lines.append((((xa, y, _ez(xa, y) + 0.012), (xa, yb, HS + 0.012)), ACCENT_SOFT, 0.5, None))
+            u = float(j) / nt
+            pts = []
+            for k in range(9):
+                t = k / 8.0
+                xx = _xl(t) + (_xr(t) - _xl(t)) * u
+                pts.append((xx, _yt(t) * sgn, _zslope(t) + 0.012))
+            for k in range(len(pts) - 1):      # _line_parts 只吃两点线段，多点自己拆
+                lines.append((pts[k], pts[k + 1], ACCENT_SOFT, 0.5, None))
 
     # 撒头：两端都画，远端压淡（否则屋面左端会缺口）
     for sgn in (-1, 1):
@@ -1312,6 +1482,92 @@ def _draw_seg(cv, seg, ax, buf, sc, col, w, key):
             cv.line(p2, col, w)
         elif HIDDEN_LINES:
             cv.dash(p2, INK4, max(0.6, w * 0.85), 3.4, 3.2, 128)
+
+
+# ------------------------------------------------------------------ 构件拓扑
+def graph_from_faces(faces, tol=None):
+    """从面的 part/layer 聚成构件节点，并按「上表面贴着下构件上表面」推 rests_on。
+
+    不做人工标注：只看包围盒。返回 {nodes:[{part,layer,box,rests_on}], order:[...]}。
+    """
+    # 同名构件可能分成上下两段（如额枋与撩檐枋都叫「额枋」）：
+    # 先按 (layer, part) 收集面盒，再按 z 聚成互不相连的节点
+    raw = {}
+    for f in faces:
+        q, kind, m = _fs(f)
+        pn = m.get('part')
+        if not pn:
+            continue
+        key = (m.get('layer', 0), pn)
+        b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]
+        for p in q:
+            b[0] = min(b[0], p[0]); b[1] = min(b[1], p[1]); b[2] = min(b[2], p[2])
+            b[3] = max(b[3], p[0]); b[4] = max(b[4], p[1]); b[5] = max(b[5], p[2])
+        raw.setdefault(key, []).append(b)
+
+    lst = []
+    for (lay, pn), bxs in raw.items():
+        bxs.sort(key=lambda b: b[2])
+        cur = list(bxs[0])
+        for b in bxs[1:]:
+            if b[2] - cur[5] <= 0.55:            # 竖向相连 → 同一段
+                cur = [min(cur[0], b[0]), min(cur[1], b[1]), min(cur[2], b[2]),
+                       max(cur[3], b[3]), max(cur[4], b[4]), max(cur[5], b[5])]
+            else:
+                lst.append({'part': pn, 'layer': lay, 'box': cur})
+                cur = list(b)
+        lst.append({'part': pn, 'layer': lay, 'box': cur})
+    if tol is None:
+        _z = max((n['box'][5] - n['box'][2]) for n in lst) if lst else 1.0
+        tol = max(0.22, _z * 0.06)
+
+    def _ov(a, b):
+        return (min(a[3], b[3]) - max(a[0], b[0]) > -0.05) and \
+               (min(a[4], b[4]) - max(a[1], b[1]) > -0.05)
+
+    for n in lst:
+        best, bd = None, 1e9
+        for m in lst:
+            if m is n or m['layer'] >= n['layer']:
+                continue
+            dz = n['box'][2] - m['box'][5]
+            if abs(dz) <= tol and _ov(n['box'], m['box']):
+                d = abs(dz) + abs((n['box'][0] + n['box'][3]) * 0.5
+                                  - (m['box'][0] + m['box'][3]) * 0.5) * 0.2
+                if d < bd:
+                    best, bd = m, d
+        n['rests_on'] = best['part'] if best else None
+    return {'nodes': lst}
+
+
+def auto_chain(model):
+    """从构造层推传力链：每层取标高最高的那一件，串成中轴自顶向下的折线。
+
+    不再手写坐标——换一座建筑，链自动跟着标高走。
+    """
+    g = model.get('graph')
+    if not g or not g.get('nodes'):
+        return None, None, None
+    by = {}
+    for n in g['nodes']:
+        L = int(n['layer'] or 0)
+        if L <= 0:
+            continue
+        if L not in by or n['box'][5] > by[L]['box'][5]:
+            by[L] = n
+    if not by:
+        return None, None, None
+    levels = sorted(by, reverse=True)
+    zs, names = [], []
+    for L in levels:
+        z = by[L]['box'][5]
+        if zs and z >= zs[-1] - 1e-6:      # 保证单调向下
+            continue
+        zs.append(z); names.append(by[L]['part'])
+    if len(zs) < 2:
+        return None, None, None
+    chain = [(0.0, 0.0, z) for z in zs] + [(0.0, 0.0, 0.0)]
+    return chain, (0.0, 0.0), '→'.join(names)
 
 
 def draw_chain(cv, model, ax, f_small):
@@ -1923,17 +2179,34 @@ def build_dian(p):
     zt = ph + colh
     xs = [-hw + 2 * hw * i / bays for i in range(bays + 1)]
     ring = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+    # 侧脚（柱头内倾）与生起（角柱升高）
+    _lean = float(p.get('cejiao', 0.0)) * colh
+    _rise = float(p.get('shengqi', 0.0))
+
+    def _lv(x, y):
+        L = math.hypot(x, y) or 1.0
+        return (-x / L * _lean, -y / L * _lean)
+
+    def _rv(x, y):
+        if _rise <= 0:
+            return 0.0
+        u = max(abs(x) / max(hw, 1e-6), abs(y) / max(hd, 1e-6))
+        return _rise * (u ** 1.2)
+
+    def _col(x, y, r=0.16):
+        return column(x, y, ph, zt + _rv(x, y), r, base_type=cb, shaft=sh, lean=_lv(x, y))
+
     for x in xs:
         for y in (-hd, hd):
-            f += column(x, y, ph, zt, 0.16, base_type=cb, shaft=sh)
+            f += _col(x, y)
     for y in (-hd, hd):
-        f += column(-hw, y, ph, zt, 0.16, base_type=cb, shaft=sh)
-        f += column(hw, y, ph, zt, 0.16, base_type=cb, shaft=sh)
+        f += _col(-hw, y)
+        f += _col(hw, y)
     # 山面（短边）进深方向的中间柱：进深 n 架就有 n-1 根中柱
     for i in range(1, dbays):
         yy = -hd + 2.0 * hd * i / dbays
-        f += column(-hw, yy, ph, zt, 0.15, base_type=cb, shaft=sh)
-        f += column(hw, yy, ph, zt, 0.15, base_type=cb, shaft=sh)
+        f += _col(-hw, yy, 0.15)
+        f += _col(hw, yy, 0.15)
     _eh = float(p.get('efang_h', 0.32))
     f += efang_set(ring, zt, _eh, ab)
     wf, wl = wall_ring(ring, ph, zt, sill=0.52, step=0.30)
@@ -2047,9 +2320,11 @@ def build_dian(p):
             for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
                 ln += bracket_lines([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
         else:
-            f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt')
+            _chong = bool(p.get('chong_gong', True))
+            f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt', style=bk, chong=_chong)
             for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
-                f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
+                f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05,
+                                 mode='zj', style=bk, chong=_chong)
             # 撩檐枋：斗栱跳头之上的通长圆木，把整排串起来、也托住檐口
             _pr = _proj * 0.95
             f += beam_ring([(-hw - _pr, -hd - _pr), (hw + _pr, -hd - _pr),
@@ -2106,10 +2381,14 @@ def build_dian(p):
     elif style == 'wudian':
         ridge = z1 + ey * float(p.get('pitch', 0.34))
         _rr = float(p.get('ridge_ratio', 0.55))
-        rf, rl = roof_hip(-hw - 0.55, hw + 0.55, ey, z1, -hw * _rr, hw * _rr, 0.0, ridge, bands=4)
+        # 推山：正脊向两山推出，山面坡随之变陡（宋《营造法式》庑殿推山做法）
+        _tui = float(p.get('tuishan', 0.0))
+        _tx = hw * _rr + _tui
+        rf, rl = roof_hip(-hw - 0.55, hw + 0.55, ey, z1, -_tx, _tx, 0.0, ridge,
+                          bands=4, curve=float(p.get('juzhe', 1.65)))
         f += rf
         ln += rl
-        f += ridge_box(-hw * _rr, hw * _rr, ridge, float(p.get('ridge_h', 0.26)), orn=ro if p.get('chiwen', True) else 'none')
+        f += ridge_box(-_tx, _tx, ridge, float(p.get('ridge_h', 0.26)), orn=ro if p.get('chiwen', True) else 'none')
         cal.append({'at': (hw * 0.3, -ey * 0.55, z1 + 0.6), 'label': '四坡屋面'})
         cal.append({'at': (-hw, -ey, z1), 'label': '翼角'})
         cal.append({'at': (-hw * 0.92, 0, ridge + 0.42), 'label': '正脊' + RIDGE_NAME.get(ro, '鸱尾')})
@@ -2118,8 +2397,9 @@ def build_dian(p):
         ridge = z1 + ey * float(p.get('pitch', 0.56))
         _ss = float(p.get('shoushan', 1.75))
         _ex = float(p.get('eave_out_x', 0.55)) * bays * bay
-        rf, rl = roof_xieshan(-hw - _ex, hw + _ex, ey, z1, -hw + _ss, hw - _ss, ridge, bands=3,
-                              lift=float(p.get('eave_lift', 0.55)) * ph)
+        rf, rl = roof_xieshan(-hw - _ex, hw + _ex, ey, z1, -hw + _ss, hw - _ss, ridge, bands=4,
+                              lift=float(p.get('eave_lift', 0.55)) * ph,
+                              curve=float(p.get('juzhe', 1.0)))
         f += rf
         ln += rl
         f += ridge_box(-hw + _ss, hw - _ss, ridge, float(p.get('ridge_h', 0.26)), orn=ro if p.get('chiwen', True) else 'none')
@@ -2153,10 +2433,17 @@ def build_dian(p):
         f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex)
     cal.append({'at': (xs[1] + (xs[2]-xs[1])*0.5, -hd * 0.42, z1 - 1.35), 'label': '梁架'})
 
-    chain = [(0, 0, rr + 0.38), (0, 0, z1), (0, 0, zt + 0.16), (0, 0, 2.2), (0, 0, 0.55), (0, 0, 0.0)]
+    # 传力链：从构件拓扑自动推（不再手写坐标）；推不出来再退回固定链
+    graph = graph_from_faces(f)
+    chain, _ax, _lb = auto_chain({'graph': graph})
+    if not chain:
+        chain = [(0, 0, rr + 0.38), (0, 0, z1), (0, 0, zt + 0.16), (0, 0, 2.2),
+                 (0, 0, 0.55), (0, 0, 0.0)]
+        _lb = '屋架→斗拱→额枋→柱'
     meta = {'span': hw * 2 + 1.1, 'height': rr + 0.5}
-    return {'faces': f, 'lines': ln, 'callouts': cal, 'chain': chain, 'chainAxis': (0.0, 0.0),
-            'chainLabel': '屋架→斗拱→额枋→柱', 'meta': meta}
+    return {'faces': f, 'lines': ln, 'callouts': cal, 'chain': chain,
+            'chainAxis': _ax or (0.0, 0.0), 'chainLabel': _lb or '传力', 'meta': meta,
+            'graph': graph}
 
 
 # ------------------------------------------------------------------ 四、楼阁

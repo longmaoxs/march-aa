@@ -77,13 +77,23 @@ def main():
             return max(0, min(n - 1, i))
         return min(n - 1, int((z - zmin) / step))
 
+    # ── 构造层优先：面自带 layer（1 台基 / 2 柱网墙体 / 3 铺作额枋 / 4 梁架 / 5 屋面）
+    # 只有整栋都打了 layer 才按 layer 切；否则退回按标高切
+    _use_layer = bool(faces) and all(SP._fs(f)[2].get('layer') for f in faces) and n == 4
     bands = [[] for _ in range(n)]
-    for f in faces:
-        bands[_band_of(zc(f[0]))].append(f)
     lbands = [[] for _ in range(n)]
-    for ln in lines:
-        seg, col, w, key = SP._line_parts(ln)
-        lbands[_band_of(zc(seg))].append(ln)
+    if _use_layer:
+        for f in faces:
+            bands[max(0, min(n - 1, int(SP._fs(f)[2]['layer']) - 1))].append(f)
+        for ln in lines:
+            seg, col, w, key = SP._line_parts(ln)
+            lbands[_band_of(zc(seg))].append(ln)
+    else:
+        for f in faces:
+            bands[_band_of(zc(f[0]))].append(f)
+        for ln in lines:
+            seg, col, w, key = SP._line_parts(ln)
+            lbands[_band_of(zc(seg))].append(ln)
 
     notes_top_index = list(range(n))[::-1]   # 说明顺序：屋顶在上
     ex_f, ex_l = [], []
