@@ -39,7 +39,9 @@
     "efang_h": 0.34,
     "bracket_proj": 0.95,
     "cejiao": 0.012,
-    "shengqi": 0.1
+    "shengqi": 0.1,
+    "juzhe": 1.45,
+    "roof_bands": 8
   },
   "view": "axo",
   "z_ratio": 0.82,

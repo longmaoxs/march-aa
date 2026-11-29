@@ -786,10 +786,14 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
             tx, ty = 0.0, (1.0 if ty >= 0 else -1.0)
         out += _dou(x, y, z0, 0.19, h * 0.24, kind)          # 栌斗
         # 泥道栱（横向，压在栌斗上）+ 泥道慢栱
-        out += _plank(x, y, tx, ty, _band_half(x, y, tx, ty, pts) * 1.6, 0.18,
+        # 泥道栱 / 泥道慢栱：真实长度，不按柱距拉满（拉满会让每朵宽达 3.7 m，把整排糊成一条带）
+        _bh_ = _band_half(x, y, tx, ty, pts)          # 相邻朵距的一半，用作上限
+        _ning = min(0.62 * h, _bh_ * 1.35)
+        _man = min(0.74 * h, _bh_ * 1.60)
+        out += _plank(x, y, tx, ty, _ning, 0.18,
                       Z(0.24), Z(0.24) + TH, kind)
         if chong and style not in ('dan', 'touxin'):
-            out += _plank(x, y, tx, ty, _band_half(x, y, tx, ty, pts) * 1.9, 0.18,
+            out += _plank(x, y, tx, ty, _man, 0.18,
                           Z(0.24) + TH, Z(0.24) + 2 * TH, kind)
 
         if style == 'ang':
@@ -2406,7 +2410,8 @@ def build_dian(p):
         ridge = z1 + ey * float(p.get('pitch', 0.56))
         _ss = float(p.get('shoushan', 1.75))
         _ex = float(p.get('eave_out_x', 0.55)) * bays * bay
-        rf, rl = roof_xieshan(-hw - _ex, hw + _ex, ey, z1, -hw + _ss, hw - _ss, ridge, bands=4,
+        rf, rl = roof_xieshan(-hw - _ex, hw + _ex, ey, z1, -hw + _ss, hw - _ss, ridge,
+                              bands=int(p.get('roof_bands', 4)),
                               lift=float(p.get('eave_lift', 0.55)) * ph,
                               curve=float(p.get('juzhe', 1.0)))
         f += rf

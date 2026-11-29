@@ -174,6 +174,8 @@ def main():
     ap.add_argument('--size', default='2400x1700')
     ap.add_argument('--title', default='')
     ap.add_argument('--scale', default='1:50')
+    ap.add_argument('--near', type=float, default=3.2,
+                    help='只画剖切面之后 near 米内的构件（远处山花/撒头会压住剖面线）')
     a = ap.parse_args()
 
     W, H = [int(v) for v in a.size.lower().split('x')]
@@ -192,7 +194,8 @@ def main():
         cq = clip_plane(q, kx, a.at, keep='ge')
         if len(cq) >= 3:
             depth = sum(p[kx] for p in cq) / len(cq)
-            kept.append((depth, cq, kind, meta))
+            if a.near <= 0 or depth <= a.at + a.near:
+                kept.append((depth, cq, kind, meta))
 
     # 视图范围
     us, vs = [], []
