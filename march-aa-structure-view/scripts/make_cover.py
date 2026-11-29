@@ -144,7 +144,12 @@ def main() -> None:
     args = ap.parse_args()
 
     job = json.load(open(args.json, encoding='utf-8'))
-    line = args.line or f'{job.get("title", "")}'
+    _cv = job.get('cover') or {}          # 样本自带封面文案，省得每次手打
+    line = args.line or _cv.get('line') or f'{job.get("title", "")}'
+    if not args.sub:
+        args.sub = _cv.get('sub', '')
+    if args.title == '拆开' and _cv.get('title'):
+        args.title = _cv['title']
     crop = tuple(int(v) for v in args.crop.split(',')) if args.crop else None
 
     base = build_model(job)
