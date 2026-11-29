@@ -207,8 +207,12 @@ def main():
         raise SystemExit('剖面为空：检查 --at')
     umin, umax, vmin, vmax = min(us), max(us), min(vs), max(vs)
 
-    pad_l, pad_r, pad_t = int(W * 0.115), int(W * 0.05), int(H * 0.16)
-    pad_b = int(H * 0.16)
+    _vert = H > W * 1.05                    # 竖版（4:3 竖幅）单独一套留白
+    if _vert:
+        pad_l, pad_r, pad_t, pad_b = int(W * 0.12), int(W * 0.225), int(H * 0.11), int(H * 0.19)
+    else:
+        pad_l, pad_r, pad_t = int(W * 0.115), int(W * 0.05), int(H * 0.16)
+        pad_b = int(H * 0.16)
     k = min((W - pad_l - pad_r) / max(1e-6, umax - umin),
             (H - pad_t - pad_b) / max(1e-6, vmax - vmin))
     ox = pad_l + ((W - pad_l - pad_r) - k * (umax - umin)) * 0.5 - k * umin
@@ -248,19 +252,27 @@ def main():
         for t in range(n):
             p0, p1 = q[t], q[(t + 1) % n]
             da, db = p0[kx] - a.at, p1[kx] - a.at
-            if (da > 1e-9 and db < -1e-9) or (da < -1e-9 and db > 1e-9):
+            if abs(da) <= 1e-9:                     # 顶点正好落在剖切面上（采样点常有 x=0）
+                pts.append(p0)
+            elif (da > 0) != (db > 0):
                 tt = da / (da - db)
                 pts.append(tuple(p0[j] + (p1[j] - p0[j]) * tt for j in range(3)))
         # 与剖切面共面的面（零厚度墙板）不参与填充，否则整间屋子会被当成实体
+        _u = []
+        for _p in pts:
+            if not any(abs(_p[j] - _q[j]) < 1e-7 for j in range(3) for _q in _u if
+                       all(abs(_p[j] - _q[j]) < 1e-7 for j in range(3))):
+                _u.append(_p)
+        pts = _u
         if len(pts) < 2:
             continue
         if len(pts) >= 2:
-            (seg_thin if pn in THIN else seg_solid).append((pts[0], pts[-1]))
+            (seg_thin if pn in THIN else seg_solid).append((pts[0], pts[-1], pn))
 
     def _fill_mask(segs, w_px):
         m = Image.new('L', (W, H), 255)
         dm = ImageDraw.Draw(m)
-        for a3, b3 in segs:
+        for a3, b3, _pn in segs:
             dm.line([S(a3), S(b3)], fill=0, width=w_px)
         # 从四角泛洪：留在里面的白色就是实体内部
         for pt0 in ((0, 0), (W - 1, 0), (0, H - 1), (W - 1, H - 1)):
@@ -278,9 +290,9 @@ def main():
             dh.line([(d, 0), (d + H, H)], fill=CUT_HATCH, width=2)
         img.paste(hl, (0, 0), mask.point(lambda v: 255 if v == 255 else 0))
         dr = ImageDraw.Draw(img)
-        for a3, b3 in seg_solid:
+        for a3, b3, _pn in seg_solid:
             dr.line([S(a3), S(b3)], fill=INK, width=4)
-    for a3, b3 in seg_thin:
+    for a3, b3, _pn in seg_thin:
         try:
             dr.line([S(a3), S(b3)], fill=INK, width=max(5, int(k * 0.06)))
         except Exception:
@@ -301,37 +313,55 @@ def main():
                                          min(b[2], cur[2]), max(b[3], cur[3]),
                                          min(b[4], cur[4]), max(b[5], cur[5]))
 
+    # 每个构件的候选落点 = 它「剖切后可见面」的投影顶点：
+    # 这样引线起点一定压在构件自己的线上，不会落在两块构件之间的空气里
+    cutpts = {}
+    for _, cq, _, meta in kept:
+        pn = (meta or {}).get('part')
+        if not pn:
+            continue
+        for q3 in cq:
+            uq, vq = proj(q3)
+            cutpts.setdefault(pn, []).append((uq, vq))
     marks = []
     for pn, txt in LAB:
-        b = box.get(pn)
-        if not b:
+        pts3 = cutpts.get(pn)
+        if not pts3:
             continue
-        if pn == '屋面':                      # 指到檐口那一片，不指脊
-            cy_, cz_ = b[2] + (b[3] - b[2]) * 0.18, b[4] + (b[5] - b[4]) * 0.12
-        elif pn == '斗拱':
-            cy_, cz_ = b[2] + (b[3] - b[2]) * 0.10, (b[4] + b[5]) * 0.5
-        elif pn == '柱身':
-            cy_, cz_ = b[2] + (b[3] - b[2]) * 0.22, (b[4] + b[5]) * 0.5
+        uvs = list(pts3)
+        if pn == '屋面':        # 薄壳：取最靠右、且偏下的点（檐口），不指脊
+            u, v = max(uvs, key=lambda t: t[0] * 0.55 - t[1] * 0.45)
+        elif pn == '柱身':      # 柱身：最右一列里取竖向中点，别标到柱脚（会和柱础混）
+            _umax = max(t[0] for t in uvs); _umin = min(t[0] for t in uvs)
+            _colm = [t for t in uvs if t[0] > _umax - (_umax - _umin) * 0.35]
+            _vmid = (max(t[1] for t in _colm) + min(t[1] for t in _colm)) * 0.5
+            u, v = min(_colm, key=lambda t: abs(t[1] - _vmid))
+        elif pn == '斗拱':      # 斗栱：取最右且最高的点（外跳出挑那一朵）
+            u, v = max(uvs, key=lambda t: t[0] * 0.6 - t[1] * 0.4)
         else:
-            cy_, cz_ = (b[2] + b[3]) * 0.5, b[5] if pn != '台基' else b[5]
-        anchor3 = (0.0, cy_, cz_)
-        u, v = proj(anchor3)
+            u, v = max(uvs, key=lambda t: t[0])
         marks.append((oy + k * v, ox + k * u, txt))
     marks.sort()
     # 竖向推开，避免重叠
-    gap = int(H * 0.043)
+    gap = int(min(H, W * 1.35) * (0.062 if _vert else 0.052))
     prev = None
     placed = []
     for sy, sx_, txt in marks:
         y_ = sy if prev is None else max(sy, prev + gap)
         prev = y_
         placed.append((y_, sx_, txt))
-    lx = W - pad_r - int(W * 0.055)
-    f_lab = SP.font('hei', max(20, int(W * 0.0135)))
+    lx = W - pad_r + int(W * 0.012)
+    if placed:
+        _ax_max = max(p[1] for p in placed)
+        lx = max(lx, int(_ax_max) + int(W * 0.03))
+        lx = min(lx, W - int(W * 0.055))
+    f_lab = SP.font('hei', max(22, int(W * 0.0155)))
     for y_, sx_, txt in placed:
-        dr.line([(sx_, y_), (lx - int(W * 0.012), y_)], fill=(150, 120, 112), width=2)
-        dr.ellipse([sx_ - 4, y_ - 4, sx_ + 4, y_ + 4], fill=ACCENT)
-        dr.text((lx, y_ - int(W * 0.010)), txt, font=f_lab, fill=INK)
+        _mid = max(sx_ + int(W * 0.022), lx - int(W * 0.075))
+        dr.line([(sx_, y_), (_mid, y_)], fill=(150, 120, 112), width=2)   # 斜出台阶
+        dr.line([(_mid, y_), (lx - int(W * 0.012), y_)], fill=(150, 120, 112), width=2)
+        dr.ellipse([sx_ - 5, y_ - 5, sx_ + 5, y_ + 5], fill=ACCENT)
+        dr.text((lx, y_), txt, font=f_lab, fill=INK, anchor='lm')
 
     # 2.6) 竖向尺寸链：通高 / 柱高 / 斗栱高（取 job 参数，与模型一致）
     def zv(z):
@@ -345,15 +375,18 @@ def main():
         dims.append((_ph, _ph + _colh, '柱高 %.2f m' % _colh, 0))
     if _bh > 0:
         dims.append((_ph + _colh, _ph + _colh + _bh, '斗栱 %.2f m' % _bh, 1))
-    xdim = pad_l + int(W * 0.012)
-    f_dim = SP.font('hei', max(18, int(W * 0.0105)))
-    for z0_, z1_, txt, slot in dims:
+    xdim = int(W * 0.045) if _vert else (pad_l + int(W * 0.012))
+    f_dim = SP.font('hei', max(16, int(W * 0.0095)))
+    for z0_, z1_, txt, slot in ([] if _vert else dims):
         yy0, yy1 = zv(z0_), zv(z1_)
-        xx = xdim + slot * int(W * 0.062)
+        xx = xdim + slot * int(W * (0.055 if _vert else 0.062))
         dr.line([(xx, yy0), (xx, yy1)], fill=INK3, width=2)
         for yy in (yy0, yy1):
             dr.line([(xx - 9, yy), (xx + 9, yy)], fill=INK3, width=2)
-        dr.text((xx + 12, (yy0 + yy1) / 2), txt, font=f_dim, fill=INK3, anchor='lm')
+        if _vert:
+            dr.text((xx - 10, (yy0 + yy1) / 2), txt, font=f_dim, fill=INK3, anchor='rm')
+        else:
+            dr.text((xx + 12, (yy0 + yy1) / 2), txt, font=f_dim, fill=INK3, anchor='lm')
 
     # 3) 图面标注：轴名、标题、比例尺
     try:
@@ -370,23 +403,34 @@ def main():
     dr.text((pad_l, int(H * 0.045) + int(H * 0.062)), axis_name, font=f_s, fill=INK2)
 
     # 比例尺 2 m
-    sx, sy = pad_l, H - int(H * 0.085)
+    sx, sy = pad_l, H - (int(H * 0.055) if _vert else int(H * 0.085))
     L = k * 2.0
     dr.line([(sx, sy), (sx + L, sy)], fill=INK, width=3)
     for xx in (sx, sx + L):
         dr.line([(xx, sy - 8), (xx, sy + 8)], fill=INK, width=3)
     dr.text((sx, sy + 12), '0', font=f_n, fill=INK3)
     dr.text((sx + L - 30, sy + 12), '2 m', font=f_n, fill=INK3)
-    dr.text((W - pad_r - 300, H - int(H * 0.072)), 'march-aa · ' + a.scale,
-            font=f_s, fill=INK3)
+    if _vert:
+        dr.text((W - int(W * 0.055), H - int(H * 0.028)), 'march-aa · ' + a.scale,
+                font=f_s, fill=INK3, anchor='rm')
+    else:
+        dr.text((W - pad_r - 300, H - int(H * 0.072)), 'march-aa · ' + a.scale,
+                font=f_s, fill=INK3)
     if _H > 0:
         _pv = job.get('params', {})
-        _txt = '通高 %.2f m' % _H
+        _t1 = '通高 %.2f m  ·  柱高 %.2f m  ·  斗栱 %.2f m' % (_H, _colh, _bh) \
+            if _vert else ('通高 %.2f m' % _H)
+        _t2 = ''
         if _pv.get('bays') and _pv.get('bay'):
-            _txt += '　面阔 %d 间 × %.2f m' % (int(_pv['bays']), _pv['bay'])
+            _t2 += '面阔 %d 间 × %.2f m' % (int(_pv['bays']), _pv['bay'])
         if _pv.get('depth_bays') and _pv.get('bayd'):
-            _txt += '　进深 %d 架 × %.2f m' % (int(_pv['depth_bays']), _pv['bayd'])
-        dr.text((sx + L + 110, sy + 14), _txt, font=f_s, fill=INK3)
+            _t2 += ('　' if _t2 else '') + '进深 %d 架 × %.2f m' % (int(_pv['depth_bays']), _pv['bayd'])
+        if _vert:
+            dr.text((pad_l, H - int(H * 0.128)), _t1, font=f_s, fill=INK3)
+            if _t2:
+                dr.text((pad_l, H - int(H * 0.092)), _t2, font=f_s, fill=INK3)
+        else:
+            dr.text((sx + L + 110, sy + 14), _t1 + ('　' + _t2 if _t2 else ''), font=f_s, fill=INK3)
 
     img.save(a.out)
     print('saved:', a.out, img.size)

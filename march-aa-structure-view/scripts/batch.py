@@ -8,7 +8,8 @@
     <name>_plate.png      构造关系轴测（结构图）
     <name>_cover.jpg      小红书首图 1080×1440
     <name>_exploded.png   照片 + 分层爆炸（有 photo 才出）
-    <name>_section.png    剖面（默认纵剖 x=0）
+    <name>_section.png    剖面（横剖 x=0，16:9 横幅）
+    <name>_section_v.png  剖面竖版 1800×2400（小红书 4:3 竖幅）
 
 失败不中断，最后打印 PASS/FAIL 汇总表。
 """
@@ -71,6 +72,10 @@ def main():
             jobs.append(('section', ['scripts/section.py', '--json', jf,
                                      '--axis', 'x', '--at', '0',
                                      '--out', os.path.join(a.out, name + '_section.png')]))
+            # 竖版 4:3，供小红书用（标注引线在竖版里另有一套版式）
+            jobs.append(('section_v', ['scripts/section.py', '--json', jf,
+                                       '--axis', 'x', '--at', '0', '--size', '1800x2400',
+                                       '--out', os.path.join(a.out, name + '_section_v.png')]))
 
         for tag, argv in jobs:
             ok, msg = run(argv)

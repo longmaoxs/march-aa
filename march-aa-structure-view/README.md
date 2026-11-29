@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>把一张古建照片，变成一张能讲清「它怎么站住」的透明构造图</b><br>
-  <sub>v0.9.0 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
+  <sub>v0.9.2 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
 </p>
 
 ---
@@ -277,7 +277,19 @@ python scripts/section.py --json assets/samples/nanchansi.json \
 `--axis y` 是横剖（垂直檐口方向，切过前檐柱列），`--axis x` 是纵剖（沿进深，切过明间中心）。
 真实剖切：面片被剖切面裁掉、断口填色并画 45° 剖面线，屋面/脊/门这些薄壳只描粗线（不填，避免假厚度）。
 
-### 一次跑完全部样本
+### 出剖面图
+
+```bash
+# 横剖面（16:9 横幅）
+python scripts/section.py --json assets/samples/nanchansi.json --axis x --at 0 --out out/sec.png
+# 竖版 4:3（1800×2400，直接发小红书）
+python scripts/section.py --json assets/samples/nanchansi.json --axis x --at 0 \
+       --size 1800x2400 --out out/sec_v.png
+```
+
+标注引线落在构件**自身**的可见顶点上（不是包围盒中点），所以换样本也不会飘到空气里。
+
+## 一次跑完全部样本
 
 ```bash
 python scripts/batch.py --out out/batch            # 54 项，四种图
@@ -323,7 +335,7 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 
 > 示例成图不放在仓库里，见 `docs/preview/`；`out/` 是本地跑出来的输出目录，已被 `.gitignore` 忽略。
 
-## 现在做到哪了（v0.9.0）
+## 现在做到哪了（v0.9.2）
 
 **能用的**：七类形制都能出图（含五孔石拱桥）；轴测与正立面两种视角；构件编号 + 作用注 +
 画法图例 + 比例尺 + 尺寸注记；4 种画幅（3:4 / 1:1 / 4:3 / 9:16）；照片→形制的前五步；
@@ -350,7 +362,7 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 
 | 技能 | 做什么 | 状态 |
 |---|---|---|
-| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.9 |
+| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.9.2 |
 | `march-aa-exploded-plate` | 分层爆炸图 | v1.1 |
 
 ## 许可
