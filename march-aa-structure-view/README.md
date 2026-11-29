@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>把一张古建照片，变成一张能讲清「它怎么站住」的透明构造图</b><br>
-  <sub>v0.7 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
+  <sub>v0.8.3 · 参数化矢量 · 不生成 AI 图 · 覆盖 亭 / 廊 / 殿堂 / 楼阁 / 塔 / 门 / 桥</sub>
 </p>
 
 ---
@@ -231,6 +231,23 @@ python scripts/structure_plate.py --json draft.json --out out/x.png
 量出来的和拍脑袋的，读者有权知道区别。
 
 
+### 想改算法？先看这一份
+
+构件怎么画、为什么这么画、先画谁后画谁，都整理在 **[`references/algorithms.md`](references/algorithms.md)**：
+
+| 章节 | 内容 |
+|---|---|
+| 0–2 | 从 job 到成图的管线、投影公式、**画家算法与逐段可见性判定** |
+| 3–6 | 配色与 alpha 的含义、台基/柱/额枋的构造 |
+| 7 | **斗拱**：柱头铺作 / 转角铺作 / 一斗三升 / 斜拱，逐跳尺寸与"为什么转角要更长" |
+| 8–9 | 梁架与四种屋面（含歇山三组面、翼角起翘公式、标高链） |
+| 10–11 | 墙门窗、拱券 |
+| 12–13 | 编号三条铁律、版式与字号缩放 |
+| 14–16 | 爆炸图切层与透明度补偿、首图、回归自检 |
+| 17 | **参数 → 影响哪根构件**的速查表（改参数前先查这张） |
+
+一句话版本的三条法则仍在下面「三条画法法则」，两份文档不重复。
+
 ### 出小红书首图
 
 首图版式已固化成规范（`references/cover-style.md`），一条命令出图：
@@ -246,7 +263,7 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 - `--opaque` 同时出实心版（像模型照片，适合当正文入口图）；
 - 换建筑只换 `--json` 和三个文案，**不要再逐张调版式**。
 
-跑回归：`python3 scripts/check.py`（11 个样本全渲一遍，逐条断言 QA 行为 OK）。
+跑回归：`python3 scripts/check.py`（20 个样本全渲一遍，逐条断言 QA 行为 OK）。
 
 ## 目录
 
@@ -259,6 +276,7 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 │   ├── make_cover.py         # 小红书首图（按 references/cover-style.md 出 1080×1440）
 │   └── analyze_photo.py      # 照片测量（只量尺，不下结论）
 ├── references/
+│   ├── algorithms.md        # 构件算法 · 画法 · 绘制次序（改代码前先读）
 │   ├── cover-style.md        # 「拆开」封面规范（版式/色值/取景/自检清单）
 │   ├── series-plan.md        # 「拆开一座古建」系列规划（选谁/先做谁/节奏）
 │   ├── lessons.md            # 踩坑清单（24 条，按返工次数排序）+ 交付前自检
@@ -268,7 +286,7 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 │   ├── photo-to-json.md      # 照片 → 形制 的流程
 │   └── families/             # 七类各自的做法与参数
 ├── assets/
-│   ├── samples/              # 19 个可跑的 job.json
+│   ├── samples/              # 20 个可跑的 job.json
 │   ├── brand/                # logo（svg / png）
 │   └── fonts/                # 霞鹜文楷（OFL）
 └── out/                      # 本地出图（已 gitignore，不进仓库）
@@ -276,7 +294,7 @@ python3 scripts/make_cover.py --json assets/samples/sansheng.json \
 
 > 示例成图不放在仓库里，见 `docs/preview/`；`out/` 是本地跑出来的输出目录，已被 `.gitignore` 忽略。
 
-## 现在做到哪了（v0.7）
+## 现在做到哪了（v0.8.3）
 
 **能用的**：七类形制都能出图（含五孔石拱桥）；轴测与正立面两种视角；构件编号 + 作用注 +
 画法图例 + 比例尺 + 尺寸注记；4 种画幅（3:4 / 1:1 / 4:3 / 9:16）；照片→形制的前五步；
