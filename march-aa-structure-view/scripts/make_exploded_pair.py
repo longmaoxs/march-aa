@@ -92,14 +92,16 @@ def main():
 
     # 屋面在正稿里是两层面叠出来的（0.16 的透明度叠两遍 ≈ 0.30）；
     # 爆炸图把层拆开后只剩一层，颜色会浅一截 → 按 K 提高不透明度补偿
-    _ROOF_K = float(job.get('explodedRoofAlphaK', 1.30))
+    _ROOF_K = float(job.get('explodedRoofAlphaK', 1.10))
 
     def _roof_boost(f):
         q, kind, meta = SP._fs(f)
         m2 = dict(meta)
-        if kind == 'accent' and isinstance(m2.get('alpha'), int):
+        if isinstance(m2.get('alpha'), int):
             a = m2['alpha']
-            m2['alpha'] = max(0, min(255, int(round(a * _ROOF_K))))
+            # 屋面（accent）略提、山花等砖石面（mass）略压：悬空层里 flat 色块最显重
+            k = _ROOF_K if kind == 'accent' else 0.72   # 山花/砖石面在悬空层里最显重，单独压
+            m2['alpha'] = max(0, min(255, int(round(a * k))))
         return (q, kind, m2)
 
     def _tint(f, k):
