@@ -757,8 +757,21 @@ def _frustum(cx, cy, hw0, hw1, z0, z1, kind='body'):
     return out
 
 
+def _frustum_rect(cx, cy, hx0, hy0, hx1, hy1, z0, z1, kind='body'):
+    """方台（上下不同宽的长方台）——斗有长有广，不总是正方形。"""
+    b = [(cx - hx1, cy - hy1, z0), (cx + hx1, cy - hy1, z0),
+         (cx + hx1, cy + hy1, z0), (cx - hx1, cy + hy1, z0)]
+    t = [(cx - hx0, cy - hy0, z1), (cx + hx0, cy - hy0, z1),
+         (cx + hx0, cy + hy0, z1), (cx - hx0, cy + hy0, z1)]
+    out = [_F(tuple(t), kind), _F(tuple(reversed(b)), kind)]
+    for i in range(4):
+        j = (i + 1) % 4
+        out.append(_F((b[i], b[j], t[j], t[i]), kind))
+    return out
+
+
 def _dou3(cx, cy, z0, half, hz, kind='body', ear=0.30, ping=0.20, cont=0.50,
-          taper=0.62):
+          taper=0.62, hy=None):
     """斗：耳（上）／平（中）／欹（下，向下收分）。三段的水平投影不一样。
 
     真实斗的断面是「上面是斗耳（垂直）、中间是斗平（略收）、下面是斗欹（收分）」
@@ -767,9 +780,16 @@ def _dou3(cx, cy, z0, half, hz, kind='body', ear=0.30, ping=0.20, cont=0.50,
     out = []
     z_ear = z0 + hz * (1.0 - ear)          # 斗耳底
     z_ping = z0 + hz * cont                # 斗平底
-    out += _frustum(cx, cy, half, half, z_ear, z0 + hz, kind)          # 斗耳（垂直）
-    out += _frustum(cx, cy, half * 0.99, half * 0.99, z_ping, z_ear, kind)   # 斗平
-    out += _frustum(cx, cy, half * 0.99, half * taper, z0, z_ping, kind)     # 斗欹（收分）
+    if hy is None:
+        out += _frustum(cx, cy, half, half, z_ear, z0 + hz, kind)
+        out += _frustum(cx, cy, half * 0.99, half * 0.99, z_ping, z_ear, kind)
+        out += _frustum(cx, cy, half * 0.99, half * taper, z0, z_ping, kind)
+    else:
+        out += _frustum_rect(cx, cy, half, hy, half, hy, z_ear, z0 + hz, kind)
+        out += _frustum_rect(cx, cy, half * 0.99, hy * 0.99, half * 0.99, hy * 0.99,
+                             z_ping, z_ear, kind)
+        out += _frustum_rect(cx, cy, half * 0.99, hy * 0.99, half * taper, hy * taper,
+                             z0, z_ping, kind)
     return out
 
 
@@ -882,8 +902,11 @@ def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None):
                   Z(20), ZU, kind)
         # 第一跳头交互斗（偷心造：跳头不放横栱）
         _mk('交互斗')
-        o += _dou3(x + vx * r1_out, y + vy * r1_out, Z(41), 9 * F, 10 * F, kind,
-                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66)
+        _ly_ = abs(vy) > abs(vx)      # 交互斗 18（长，沿出跳）×16（广）×10
+        o += _dou3(x + vx * r1_out, y + vy * r1_out, Z(41),
+                   8 * F if _ly_ else 9 * F, 10 * F, kind,
+                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66,
+                   hy=9 * F if _ly_ else 8 * F)
         # 第二跳华栱（足材）：外 20 分°，里段接四椽栿
         _mk('华栱（第二跳）')
         r2_out = r1_out + 20 * F
@@ -893,12 +916,15 @@ def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None):
         o += _arm(x + vx * u2, y + vy * u2, vx, vy, r2_out + r2_in, TSU,
                   Z(51), ZU, kind)
         # 第二跳头散斗 + 橑檐枋（替木）
-        _mk('散斗')
-        o += _dou3(x + vx * r2_out, y + vy * r2_out, Z(72), 8 * F, 10 * F, kind,
-                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66)
+        _mk('散斗')                    # 散斗 16（长）×14（广）×10
+        o += _dou3(x + vx * r2_out, y + vy * r2_out, Z(72),
+                   7 * F if _ly_ else 8 * F, 10 * F, kind,
+                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66,
+                   hy=8 * F if _ly_ else 7 * F)
         _mk('橑檐枋')
+        # 橑檐槫（替木）：长 96 分°、径 13 分° —— 顶落在 95 分°，正好是「栌斗底皮至橑檐槫上皮」
         o += _arm(x + vx * (r2_out - 6 * F), y + vy * (r2_out - 6 * F), tx, ty,
-                  96 * F, MAT, Z(82), DAN, kind)
+                  96 * F, MAT, Z(82), 13 * F, kind)
         # 正心柱头枋两层（叠在泥道栱上）
         _mk('柱头枋')
         o += _arm(x, y, tx, ty, 96 * F, MAT, Z(35), DAN, kind)
@@ -1991,8 +2017,11 @@ def bracket_qipuzuo(pts, z0, z1, kind='body', mode='zt'):
         o += _arm(x + vx * (o1 - i1) * 0.5, y + vy * (o1 - i1) * 0.5,
                   vx, vy, o1 + i1, TSU, Z(20), ZU, kind)
         _mk('交互斗')
-        o += _dou3(x + vx * o1, y + vy * o1, Z(41), 9 * F, 10 * F, kind,
-                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66)
+        _ly_ = abs(vy) > abs(vx)
+        o += _dou3(x + vx * o1, y + vy * o1, Z(41),
+                   8 * F if _ly_ else 9 * F, 10 * F, kind,
+                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66,
+                   hy=9 * F if _ly_ else 8 * F)
         # 跳头计心：横栱一道（令栱）
         _mk('令栱')
         o += _arm(x + vx * o1, y + vy * o1, tx, ty, 72 * F, MAT, Z(41), DAN, kind)
