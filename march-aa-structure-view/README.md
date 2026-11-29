@@ -340,11 +340,9 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 ├── assets/
 │   ├── samples/              # 20 个可跑的 job.json
 │   ├── brand/                # logo（svg / png）
-│   └── fonts/                # 霞鹜文楷（OFL）
+│   └── fonts/                # 霞鹜文楷（OFL，不进仓库；fetch_font.py 按需拉）
 └── out/                      # 本地出图（已 gitignore，不进仓库）
 ```
-
-> 示例成图不放在仓库里，见 `docs/preview/`；`out/` 是本地跑出来的输出目录，已被 `.gitignore` 忽略。
 
 ## 现在做到哪了（v0.8.0）
 
@@ -381,35 +379,8 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 见 `references/roadmap.md`：平面图、料例表（材分°→米）、断代词条、批量改配色、
 翼角放射椽（大样已搁置）、构件级 CAD 导出（DXF/SVG 图层）。
 
-> 示例成图不放在仓库里，见 `docs/preview/`；`out/` 是本地跑出来的输出目录，已被 `.gitignore` 忽略。
-
 **编号标注**：v0.7 起坐标由「实际绘制顺序的可见像素」反算（`scripts/fit_callouts.py`），
 样本可用 `callout_xy` 手工覆盖；规则见 `references/callouts.md`。
-
-## 关于 march-aa
-
-一个慢慢长出来的古建技能集合。名字里的 march 是三月，也是「行进」——
-不追求一次做完，一章一章往下推。
-
-| 技能 | 做什么 | 状态 |
-|---|---|---|
-| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.8.0 |
-| `march-aa-exploded-plate` | 分层爆炸图 | v1.1 |
-
-## 许可
-
-- 代码：MIT（见 `LICENSE`）
-- 文档与示例图：CC BY 4.0
-- 字体：霞鹜文楷 LXGW WenKai，SIL OFL 1.1（见 `assets/fonts/LICENSE-LXGWWenKai.txt`）
-
-> `assets/fonts/LXGWWenKai-Regular.ttf` 有 18MB。不想把字体放进仓库的话：
-> `git rm --cached assets/fonts/*.ttf`，脚本会自动回退到系统字体（Mac 苹方/宋体、Windows 微软雅黑、
-> Linux Noto），效果略差但不会报错。
-
-## 致谢
-
-形制判读参照梁思成《清式营造则例》与《营造法式》的术语体系；
-画法灵感来自建筑分析图传统——把结构画成可以「看进去」的东西。
 
 ---
 
@@ -471,3 +442,30 @@ python scripts/batch.py --skip exploded,section    # 跳过某几种
 
 **还没实现的**：盝顶、十字歇山、平坐转角的完整做法、瓦作分件（筒瓦/板瓦各自成型）、
 栏杆的明清细样。要哪一个，先在 issue 里说 —— 或看 `references/roadmap.md`。
+
+---
+
+## 关于 march-aa
+
+一个慢慢长出来的古建技能集合。名字里的 march 是三月，也是「行进」——
+不追求一次做完，一章一章往下推。
+
+| 技能 | 做什么 | 状态 |
+|---|---|---|
+| `march-aa-structure-view` | 透明构造关系图（本仓库） | v0.8.0 |
+| `march-aa-exploded-plate` | 分层爆炸图 | v1.1 |
+
+## 许可
+
+- 代码：MIT（见 `LICENSE`）
+- 文档与示例图：CC BY 4.0
+- 字体：霞鹜文楷 LXGW WenKai，SIL OFL 1.1（见 `assets/fonts/LICENSE-LXGWWenKai.txt`）
+
+> `assets/fonts/LXGWWenKai-Regular.ttf` 有 18MB。不想把字体放进仓库的话：
+> `git rm --cached assets/fonts/*.ttf`，脚本会自动回退到系统字体（Mac 苹方/宋体、Windows 微软雅黑、
+> Linux Noto），效果略差但不会报错。
+
+## 致谢
+
+形制判读参照梁思成《清式营造则例》与《营造法式》的术语体系；
+画法灵感来自建筑分析图传统——把结构画成可以「看进去」的东西。

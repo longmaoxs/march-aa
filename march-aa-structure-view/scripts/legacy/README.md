@@ -17,5 +17,9 @@
 | `eave_detail.py` | A3 檐口大样 1:20（剖面 + 翼角平面） | 用户「先放一放」；翼角放射椽方向当时没解 |
 | `roof9.py` | 歇山重写的沙盒（只渲屋顶） | 重写完成后并入 `structure_plate.roof_xieshan` |
 
+组件相关的 **示例成图**（`components_eras.jpg`、`components_roof.jpg`、`components_platform.jpg`、
+`components_efang.png`、`components_column_base.png`）已挪到 `docs/preview/legacy/`，
+和主 README 里的「七类形制」预览分开，避免被当成现行能力。
+
 > 这些脚本依赖 `scripts/` 顶层的模块（`structure_plate` / `archdraw`），单独运行需要
 > `sys.path.insert(0, 上一级 scripts)`；`svg_dougong.py` 还依赖同目录的 `svgcard.py`。
