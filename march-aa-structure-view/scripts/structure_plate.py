@@ -284,6 +284,8 @@ FOCUS = [None]        # None 或 构件名（如 '斗拱'）
 KEEP = [None]         # None 或 set(面 id)——只画这些面（--pick）
 GHOST = [0.0]         # 未选中的面画成多淡（0=完全不画）
 SOLID = [1.0]         # 抽取单件时把面加深一点，别只剩线框
+OPAQUE = [False]      # 明细模式：全不透明，按深度遮挡（用于构件大样）
+DETAIL_WOOD = (214, 188, 158)   # 明细模式的木色（透明模式下 fill 近纸色，不能拿来当材质）
 
 
 def reset_ids():
@@ -739,6 +741,65 @@ def _slab(base, dxy, txy, prof, w, kind='body'):
     return out
 
 
+
+def _frustum(cx, cy, hw0, hw1, z0, z1, kind='body'):
+    """方台（上下不同宽的方柱）——斗的「欹」就是这种收分。"""
+    b = [(cx - hw1, cy - hw1, z0), (cx + hw1, cy - hw1, z0),
+         (cx + hw1, cy + hw1, z0), (cx - hw1, cy + hw1, z0)]
+    t = [(cx - hw0, cy - hw0, z1), (cx + hw0, cy - hw0, z1),
+         (cx + hw0, cy + hw0, z1), (cx - hw0, cy + hw0, z1)]
+    out = [_F(tuple(t), kind), _F(tuple(reversed(b)), kind)]
+    for i in range(4):
+        j = (i + 1) % 4
+        out.append(_F((b[i], b[j], t[j], t[i]), kind))
+    return out
+
+
+def _dou3(cx, cy, z0, half, hz, kind='body', ear=0.30, ping=0.26, cont=0.42):
+    """斗：耳（上）／平（中）／欹（下，向下收分）。三段的水平投影不一样。
+
+    真实斗的断面是「上面是斗耳（垂直）、中间是斗平（略收）、下面是斗欹（收分）」
+    ——一段方柱会看成小方块，三段才看得出是斗。
+    """
+    out = []
+    z_ear = z0 + hz * (1.0 - ear)          # 斗耳底
+    z_ping = z0 + hz * cont                # 斗平底
+    out += _frustum(cx, cy, half, half, z_ear, z0 + hz, kind)          # 斗耳（垂直）
+    out += _frustum(cx, cy, half * 0.99, half * 0.99, z_ping, z_ear, kind)   # 斗平
+    out += _frustum(cx, cy, half * 0.99, half * 0.62, z0, z_ping, kind)      # 斗欹（收分）
+    return out
+
+
+def _gong_prof(L, z0, hh, juan=0.16):
+    """栱的立面轮廓：两端「卷杀」——下缘向端部收进去几个小台阶，端头不是齐口。
+
+    这是斗栱最容易被画成一根方棍的地方：真栱的两端是砍出来的卷杀，立面看是
+    阶梯状收进，不是一个直角。
+    """
+    j = min(L * 0.20, hh * 3.2)
+    bot = [(-L / 2.0, z0 + hh * 0.52),
+           (-L / 2.0 + j / 3.0, z0 + hh * 0.34),
+           (-L / 2.0 + j * 2 / 3.0, z0 + hh * 0.16),
+           (-L / 2.0 + j, z0),
+           (L / 2.0 - j, z0),
+           (L / 2.0 - j * 2 / 3.0, z0 + hh * 0.16),
+           (L / 2.0 - j / 3.0, z0 + hh * 0.34),
+           (L / 2.0, z0 + hh * 0.52)]
+    top = [(L / 2.0, z0 + hh), (-L / 2.0, z0 + hh)]
+    return bot + top
+
+
+def _arm(cx, cy, ux, uy, length, width, z0, hh, kind='body', zref=None):
+    """栱：立面按卷杀轮廓、沿厚度方向拉伸。
+
+    (ux,uy) 是栱身方向；宽度 width 是垂直于栱身的厚度（斗栱的「材厚」方向）。
+    """
+    z = z0 if zref is None else zref
+    prof = _gong_prof(length, z, hh)
+    tx, ty = -uy, ux
+    return _slab((cx, cy), (ux, uy), (tx, ty), prof, width, kind)
+
+
 def _dou(cx, cy, z0, half, hz, kind='body'):
     """斗（方形小木块）。"""
     return box(cx - half, cy - half, z0, cx + half, cy + half, z0 + hz, kind)
@@ -789,14 +850,14 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
     if style == 'yidou3sheng':
         out = []
         for (x, y) in pts:
-            out += _dou(x, y, z0, 0.15, h * 0.55, kind)
+            out += _dou3(x, y, z0, 0.16, h * 0.58, kind)
             vx, vy = x - cx, y - cy
             L = math.hypot(vx, vy) or 1.0
             vx, vy = vx / L, vy / L
             tx, ty = -vy, vx
             for d in (-0.30, 0.0, 0.30):
-                out += _plank(x + tx * d, y + ty * d, tx, ty, 0.24, 0.10,
-                              Z(0.55), Z(0.55) + TH, kind)
+                out += _arm(x + tx * d, y + ty * d, tx, ty, 0.26, 0.11,
+                            Z(0.58), TH, kind)
         _PART[0] = _prev
         return out
 
@@ -858,17 +919,15 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
             tx, ty = (1.0 if tx >= 0 else -1.0), 0.0
         else:
             tx, ty = 0.0, (1.0 if ty >= 0 else -1.0)
-        out += _dou(x, y, z0, 0.19, h * 0.24, kind)          # 栌斗
+        out += _dou3(x, y, z0, 0.20, h * 0.28, kind)         # 栌斗（耳/平/欹三段）
         # 泥道栱（横向，压在栌斗上）+ 泥道慢栱
         # 泥道栱 / 泥道慢栱：真实长度，不按柱距拉满（拉满会让每朵宽达 3.7 m，把整排糊成一条带）
         _bh_ = _band_half(x, y, tx, ty, pts)          # 相邻朵距的一半，用作上限
         _ning = min(0.62 * h, _bh_ * 1.35)
         _man = min(0.74 * h, _bh_ * 1.60)
-        out += _plank(x, y, tx, ty, _ning, 0.18,
-                      Z(0.24), Z(0.24) + TH, kind)
+        out += _arm(x, y, tx, ty, _ning, 0.19, Z(0.24), TH, kind)      # 泥道栱（卷杀）
         if chong and style not in ('dan', 'touxin'):
-            out += _plank(x, y, tx, ty, _man, 0.18,
-                          Z(0.24) + TH, Z(0.24) + 2 * TH, kind)
+            out += _arm(x, y, tx, ty, _man, 0.19, Z(0.24) + TH, TH, kind)  # 泥道慢栱
 
         if style == 'ang':
             # 双下昂：两跳都是斜昂，内尾高、外端削昂嘴
@@ -877,19 +936,20 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
                 reach = proj * mul
                 prof = _ang_profile(-0.30, Z(f_in), reach, Z(f_out), TH, tip=TH * 1.15)
                 out += _slab((x, y), (vx, vy), (tx, ty), prof, 0.22, kind)
-                out += _dou(x + vx * reach, y + vy * reach, Z(f_out), 0.13, h * 0.18, kind)
+                out += _dou3(x + vx * reach, y + vy * reach, Z(f_out), 0.145,
+                             h * 0.22, kind)                   # 交互斗
                 tips.append((reach, Z(f_out)))
             # 瓜子栱（第一跳头，短）+ 慢栱；令栱（最外跳，长）
             if style not in ('touxin',):
                 r0, zz0 = tips[0]
-                out += _plank(x + vx * r0, y + vy * r0, tx, ty, 0.62, 0.18,
-                              zz0 + h * 0.18, zz0 + h * 0.18 + TH, kind)
+                out += _arm(x + vx * r0, y + vy * r0, tx, ty, 0.66, 0.19,
+                            zz0 + h * 0.22, TH, kind)                  # 瓜子栱
                 if chong:
-                    out += _plank(x + vx * r0, y + vy * r0, tx, ty, 0.80, 0.18,
-                                  zz0 + h * 0.18 + TH, zz0 + h * 0.18 + 2 * TH, kind)
+                    out += _arm(x + vx * r0, y + vy * r0, tx, ty, 0.84, 0.19,
+                                zz0 + h * 0.22 + TH, TH, kind)          # 慢栱
                 r1, zz1 = tips[1]
-                out += _plank(x + vx * r1, y + vy * r1, tx, ty, 0.96, 0.18,
-                              zz1 + h * 0.18, zz1 + h * 0.18 + TH, kind)
+                out += _arm(x + vx * r1, y + vy * r1, tx, ty, 1.00, 0.19,
+                            zz1 + h * 0.22, TH, kind)                  # 令栱
                 # 耍头：压在令栱上、再向外挑出一截（蚂蛔头）
                 out += _plank(x + vx * (reach * 0.55), y + vy * (reach * 0.55), vx, vy,
                               reach * 1.10, 0.16, Z(0.66), Z(0.66) + TH * 0.8, kind)
@@ -899,19 +959,20 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
         for i in range(2):
             reach = proj * (0.55 + 0.34 * i)
             zz = Z(0.24 + i * 0.30)
-            out += _plank(x + vx * reach * 0.5, y + vy * reach * 0.5, vx, vy,
-                          reach, 0.20, zz, zz + TH, kind)
-            out += _dou(x + vx * reach, y + vy * reach, zz + TH, 0.11, h * 0.16, kind)
+            out += _arm(x + vx * reach * 0.5, y + vy * reach * 0.5, vx, vy,
+                        reach, 0.21, zz, TH, kind)                       # 华栱（卷杀）
+            out += _dou3(x + vx * reach, y + vy * reach, zz + TH, 0.125,
+                         h * 0.20, kind)                                 # 交互斗
             if style == 'jixin' and i == 0:                  # 瓜子栱（第一跳头）
-                out += _plank(x + vx * reach, y + vy * reach, tx, ty, 0.60, 0.18,
-                              zz + TH + h * 0.16, zz + TH + h * 0.16 + TH, kind)
+                out += _arm(x + vx * reach, y + vy * reach, tx, ty, 0.64, 0.19,
+                            zz + TH + h * 0.20, TH, kind)
                 if chong:                                    # 慢栱
-                    out += _plank(x + vx * reach, y + vy * reach, tx, ty, 0.78, 0.18,
-                                  zz + TH + h * 0.16 + TH, zz + TH + h * 0.16 + 2 * TH, kind)
+                    out += _arm(x + vx * reach, y + vy * reach, tx, ty, 0.82, 0.19,
+                                zz + TH + h * 0.20 + TH, TH, kind)
         if style != 'touxin':                                # 令栱（最外跳，比瓜子栱长）
             zz = Z(0.86)
-            out += _plank(x + vx * proj * 0.72, y + vy * proj * 0.72, tx, ty,
-                          0.92 if style == 'jixin' else 0.62, h * 0.16, zz, zz + TH, kind)
+            out += _arm(x + vx * proj * 0.72, y + vy * proj * 0.72, tx, ty,
+                        0.96 if style == 'jixin' else 0.66, 0.19, zz, TH, kind)
     _PART[0] = _prev
     return out
 
@@ -1522,6 +1583,13 @@ def _runs(a, b, ax, buf, sc, n=12, tol=0.10):
 
 
 def draw_model(cv, model, ax, lw=1.0):
+    if OPAQUE[0]:                       # 明细模式：走 z-buffer，画家算法在这儿一定会错
+        import zdraw
+        fs = [f for f in model['faces']
+              if not (FOCUS[0] and _fs(f)[2].get('part') != FOCUS[0])
+              and (KEEP[0] is None or _fs(f)[2].get('id') in KEEP[0])]
+        zdraw.paint(cv, fs, ax)
+        return
     """面 + 线同一条深度序列（远→近），线做逐段可见性判定。"""
     faces = model.get('faces', [])
     lines = model.get('lines', [])
@@ -1588,6 +1656,17 @@ def draw_model(cv, model, ax, lw=1.0):
                     max(1, int(255 * GHOST[0])))
             continue                        # 只对实心体做背面剔除；屋面/砖石/板片是玻璃罩，两面都画
         _mk = SOLID[0]
+        if OPAQUE[0]:
+            # 明细模式：用真实木质色，按法向做一个最简光照明暗（顶面亮、侧面暗）
+            if kind == 'accent':
+                _base = ACCENT
+            else:
+                _lum = 0.72 + 0.28 * max(0.0, min(1.0, 0.5 + 0.5 * (n[2] * 0.8 + n[0] * 0.35 - n[1] * 0.25)))
+                _base = tuple(max(0, min(255, int(c * _lum))) for c in DETAIL_WOOD)
+            cv.poly(pts2, _base, None, 0, 250)
+            if abs(n[0] * VIEW[0] + n[1] * VIEW[1] + n[2] * VIEW[2]) < 0.26:
+                cv.poly(pts2, None, INK, 1.1)
+            continue
         if kind == 'accent':
             col = ACCENT
             _a = meta.get('alpha', FILL_ACC)
@@ -3232,6 +3311,7 @@ def _apply_focus(job, model):
     """A3 群高亮 / A2 单体抽取：把 job 里的 focus/pick 变成全局开关。"""
     FOCUS[0] = job.get('focus') or None
     SOLID[0] = float(job.get('solidK', 1.0))
+    OPAQUE[0] = bool(job.get('opaque'))
     KEEP[0] = None
     GHOST[0] = float(job.get('focusGhost', 0.0))
     spec = job.get('pick')
@@ -3765,6 +3845,10 @@ def main(argv=None):
     ap.add_argument('--counts', action='store_true', help='打印构件计数（A4）')
     ap.add_argument('--focus', default=None, help='只高亮这一类构件（A3），如 斗拱')
     ap.add_argument('--pick', default=None, help='只画一个实例（A2），如 斗拱[3]')
+    ap.add_argument('--view', default=None, choices=['axo', 'front'],
+                    help='视角：axo 轴测 / front 正立面（构件大样用立面最好读）')
+    ap.add_argument('--opaque', action='store_true',
+                    help='明细模式：构件画成不透明实体（看形状用）')
     ap.add_argument('--ghost', type=float, default=0.0,
                     help='未选中构件的残留浓度 0–1（默认 0=完全不画）')
     args = ap.parse_args(argv)
@@ -3780,6 +3864,10 @@ def main(argv=None):
         job['pick'] = args.pick
         job.setdefault('solidK', 3.2)      # 单件视图：面加深，别读成线框
     job['focusGhost'] = float(getattr(args, 'ghost', 0.0) or 0.0)
+    if getattr(args, 'opaque', False):
+        job['opaque'] = True
+    if getattr(args, 'view', None):
+        job['view'] = args.view
     if args.ratio:
         job['ratio'] = args.ratio
     if getattr(args, 'subject', False):
