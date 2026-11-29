@@ -1240,6 +1240,7 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
     gA, gB = gx - 0.09 * sgn, gx + 0.09 * sgn
     # 山花：两面都要填（不填，屋面在这两个三角处就是两个洞 → 透出纸色像"缺角"）。
     # 用与屋面同一色系（accent），近端实、远端淡；这样既不缺口也不出现异色斑块。
+    # 山花必须填（不填=屋面透出纸色，是个洞）；填色与坡面同值，不额外加深
     faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)),
                     'accent', alpha=ROOF_TINT))
     _gx2 = XG0 if gx == XG1 else XG1
@@ -1248,7 +1249,7 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
     lines.append((((_gx2, BG, HS), (_gx2, 0.0, ridge_z)), ACCENT_DEEP, 1.2, True))
     lines += brick_tri(gx - 0.01 * sgn, BG, HS, ridge_z)
     faces.append(_F(((gA, -BG, HS), (gB, -BG, HS), (gB, 0.0, ridge_z), (gA, 0.0, ridge_z)),
-                    'body', alpha=235, fill=(206, 176, 152)))
+                    'body', alpha=150, fill=(206, 176, 152)))
     lines.append((((gA, -BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
     lines.append((((gA, BG, HS), (gA, 0.0, ridge_z)), ACCENT_DEEP, 3.0, True))
     lines.append((((gx, -BG, HS), (gx, BG, HS)), INK, 1.7, True))
