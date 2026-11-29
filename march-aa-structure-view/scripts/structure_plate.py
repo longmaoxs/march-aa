@@ -923,10 +923,11 @@ BRACKET_NAME = {'jixin': '重栱计心造', 'dan': '单栱造', 'touxin': '偷�
 RIDGE_NAME = {'chiwei': '鸱尾（唐式）', 'chiwen': '鸱吻（宋式）', 'zhengwen': '正吻（明清式）', 'none': ''}
 
 
+ROOF_TINT = 30          # 坡面统一浓淡：不按朝向分深浅，四个坡面一律同值（要更淡就调小）
+
 def _ral(nx, ny):
-    """坡面浓淡：按外法向与视线的夹角连续取值（40…56）。"""
-    t = max(0.0, min(1.0, (nx + ny) / 1.414))
-    return int(round(40 + 16 * t))
+    """坡面浓淡：**各坡同一值**。按朝向取值会让几个坡面深浅不一，读起来像两种材质。"""
+    return ROOF_TINT
 
 
 def roof_pyramid(pts, eave_z, apex_z, apex=(0.0, 0.0), lift=0.62, bands=3, seg=8,
@@ -1217,7 +1218,7 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
             q.append((xx, yy, _zof(sv, xx, yy)))
         # 两端都填：远端不用那么浓（28 左右），否则与屋面叠成红斑；
         # 但必须填——只描线会让戗脊浮在屋面外，看着像檐口没合拢。
-        faces.append(_F(tuple(q), kind, alpha=(_ral(0, sgn) if sgn > 0 else 28)))
+        faces.append(_F(tuple(q), kind, alpha=(_ral(0, sgn) if sgn > 0 else 22)))
         for i in range(1, 7):
             t = i / 7.0
             y0 = -yh + 2 * yh * t
@@ -1240,7 +1241,7 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
     # 山花：两面都要填（不填，屋面在这两个三角处就是两个洞 → 透出纸色像"缺角"）。
     # 用与屋面同一色系（accent），近端实、远端淡；这样既不缺口也不出现异色斑块。
     faces.append(_F(((gx, -BG, HS), (gx, BG, HS), (gx, 0.0, ridge_z)),
-                    'accent', alpha=58))
+                    'accent', alpha=ROOF_TINT))
     _gx2 = XG0 if gx == XG1 else XG1
     # 远端山花不用填：远端撒头已经把它下面的开口封住，再填只会在屋面上多一块淡红
     lines.append((((_gx2, -BG, HS), (_gx2, 0.0, ridge_z)), ACCENT_DEEP, 1.2, True))
