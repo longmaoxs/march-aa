@@ -73,6 +73,7 @@ def paint(cv, faces, ax, ss=2, depth_w=(0.62, 0.62, 0.48), lw_edge=1.0, ink=(38,
             sub_c = col[y0:y0 + hh, x0:x0 + ww]
             for k in range(3):
                 sub_c[:, :, k][upd] = base[k]
-    cv.img = __import__('PIL.Image', fromlist=['Image']).fromarray(
-        np.dstack([col.clip(0, 255), buf[:, :, 3]]).astype(np.uint8), 'RGBA')
+    from PIL import Image as _I, ImageDraw as _ID
+    cv.img = _I.fromarray(np.dstack([col.clip(0, 255), buf[:, :, 3]]).astype(np.uint8), 'RGBA')
+    cv.dr = _ID.Draw(cv.img)      # img 换了对象，旧的 dr 还绑在废图上（否则后面画什么都不出来）
     return cv

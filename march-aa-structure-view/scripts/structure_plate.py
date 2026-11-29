@@ -302,6 +302,8 @@ def part(name):
 def _F(quad, kind='body', **kw):
     meta = dict(n=_norm(quad[0], quad[1], quad[2]) if len(quad) >= 3 else (0, 0, 1))
     meta.update(kw)
+    if MEMBER[0]:
+        meta.setdefault('member', MEMBER[0])
     if _PART[0] and 'part' not in meta:
         meta['part'] = _PART[0]
         _ly = _LAYER.get(_PART[0])
@@ -755,7 +757,8 @@ def _frustum(cx, cy, hw0, hw1, z0, z1, kind='body'):
     return out
 
 
-def _dou3(cx, cy, z0, half, hz, kind='body', ear=0.30, ping=0.26, cont=0.42):
+def _dou3(cx, cy, z0, half, hz, kind='body', ear=0.30, ping=0.20, cont=0.50,
+          taper=0.62):
     """斗：耳（上）／平（中）／欹（下，向下收分）。三段的水平投影不一样。
 
     真实斗的断面是「上面是斗耳（垂直）、中间是斗平（略收）、下面是斗欹（收分）」
@@ -766,7 +769,7 @@ def _dou3(cx, cy, z0, half, hz, kind='body', ear=0.30, ping=0.26, cont=0.42):
     z_ping = z0 + hz * cont                # 斗平底
     out += _frustum(cx, cy, half, half, z_ear, z0 + hz, kind)          # 斗耳（垂直）
     out += _frustum(cx, cy, half * 0.99, half * 0.99, z_ping, z_ear, kind)   # 斗平
-    out += _frustum(cx, cy, half * 0.99, half * 0.62, z0, z_ping, kind)      # 斗欹（收分）
+    out += _frustum(cx, cy, half * 0.99, half * taper, z0, z_ping, kind)     # 斗欹（收分）
     return out
 
 
@@ -809,6 +812,121 @@ def _ang_profile(u0, z0, u1, z1, th, tip=0.15):
     """下昂剖面：内尾高、外端低，外端削成昂嘴尖。"""
     return [(u0, z0), (u1, z1), (u1 + tip, z1 - th * 0.45),
             (u1 - tip * 0.20, z1 + th), (u0, z0 + th)]
+
+
+FEN_TOTAL = 95.0     # 栌斗底皮 → 橑檐槫上皮 = 95 分°（南禅寺大殿实测值）
+MEMBER = [None]      # 当前在画哪个构件（写进 meta['member']，供大样图编号用）
+
+
+def bracket_caifen(pts, z0, z1, kind='body', mode='zt'):
+    """按《营造法式》材分°建造的铺作：南禅寺大殿柱头 = **五铺作双抄偷心造**。
+
+    材厚 10 分°、单材广 15 分°、足材广 21 分°；栌斗 32×20 分°（耳 8/平 4/欹 8）；
+    交互斗 18×16×10；散斗 16×14×10；泥道栱长 62 分°；出跳 27 + 20 分°（外跳）。
+
+    mode='zt' 柱头铺作：正心泥道栱 + 两跳华栱（足材），跳头偷心不放横栱，
+              正心叠两层柱头枋，第二层上小驼峰 + 皿板 + 散斗托牛脊枋。
+    mode='zj' 转角铺作：同上，另加 45° 角华栱（出跳 ×√2），正心两向各一组。
+    """
+    _prev = _PART[0]
+    part('斗拱')
+    h = z1 - z0
+    F = h / FEN_TOTAL                 # 1 分° = 多少米
+    HOUD = 32 * F                     # 栌斗方 32 分°
+    MAT = 10 * F                      # 材厚（栱厚）
+    TSU = 11 * F                      # 足材栱加厚 11 分°
+    DAN = 15 * F                      # 单材广
+    ZU = 21 * F                       # 足材广
+    Z = lambda fen: z0 + fen * F
+
+    out = []
+    cx = sum(q[0] for q in pts) / float(len(pts))
+    cy = sum(q[1] for q in pts) / float(len(pts))
+
+    # 每朵的出跳方向：贴檐面那条边朝外（同旧逻辑）
+    _xs = [q[0] for q in pts]
+    _ys = [q[1] for q in pts]
+    _x0, _x1, _y0, _y1 = min(_xs), max(_xs), min(_ys), max(_ys)
+
+    def _dir(x, y):
+        _tol = 1e-6
+        if abs(y - _y0) < _tol or abs(y - _y1) < _tol:
+            return 0.0, (1.0 if y > (_y0 + _y1) * 0.5 else -1.0)
+        if abs(x - _x0) < _tol or abs(x - _x1) < _tol:
+            return (1.0 if x > (_x0 + _x1) * 0.5 else -1.0), 0.0
+        vx, vy = x - cx, y - cy
+        L = math.hypot(vx, vy) or 1.0
+        return vx / L, vy / L
+
+    def _mk(name):
+        MEMBER[0] = name
+
+    def _one(x, y, vx, vy, sgn_scale=1.0):
+        """一朵（柱头）。vx,vy = 出跳方向；sgn_scale 给转角用。"""
+        tx, ty = -vy, vx                    # 沿檐面方向
+        o = []
+        # 栌斗：32×32×20 分°，耳 8 / 平 4 / 欹 8，欹收分到 0.62
+        _mk('栌斗')
+        o += _dou3(x, y, Z(0), HOUD * 0.5, 20 * F, kind,
+                   ear=8 / 20.0, ping=4 / 20.0, cont=8 / 20.0, taper=0.62)
+        # 泥道栱（正心，单材）：长 62 分°，坐于栌斗口
+        _mk('泥道栱')
+        o += _arm(x, y, tx, ty, 62 * F, MAT, Z(20), DAN, kind)
+        # 第一跳华栱（足材，厚 11 分°）：里 32 / 外 27 分°
+        _mk('华栱（第一跳）')
+        r1_out, r1_in = 27 * F, 32 * F
+        u1 = (r1_out - r1_in) * 0.5
+        o += _arm(x + vx * u1, y + vy * u1, vx, vy, r1_out + r1_in, TSU,
+                  Z(20), ZU, kind)
+        # 第一跳头交互斗（偷心造：跳头不放横栱）
+        _mk('交互斗')
+        o += _dou3(x + vx * r1_out, y + vy * r1_out, Z(41), 9 * F, 10 * F, kind,
+                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66)
+        # 第二跳华栱（足材）：外 20 分°，里段接四椽栿
+        _mk('华栱（第二跳）')
+        r2_out = r1_out + 20 * F
+        u2 = (r2_out - (-10 * F)) * 0.5 - 10 * F
+        o += _arm(x + vx * u2, y + vy * u2, vx, vy, r2_out + 10 * F, TSU,
+                  Z(51), ZU, kind)
+        # 第二跳头散斗 + 橑檐枋（替木）
+        _mk('散斗')
+        o += _dou3(x + vx * r2_out, y + vy * r2_out, Z(72), 8 * F, 10 * F, kind,
+                   ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66)
+        _mk('橑檐枋')
+        o += _arm(x + vx * (r2_out - 6 * F), y + vy * (r2_out - 6 * F), tx, ty,
+                  96 * F, MAT, Z(82), DAN, kind)
+        # 正心柱头枋两层（叠在泥道栱上）
+        _mk('柱头枋')
+        o += _arm(x, y, tx, ty, 96 * F, MAT, Z(35), DAN, kind)
+        o += _arm(x, y, tx, ty, 96 * F, MAT, Z(50), DAN, kind)
+        # 第二层柱头枋上的小驼峰 + 皿板 + 散斗 → 牛脊枋
+        _mk('驼峰·皿板')
+        o += _dou3(x, y, Z(65), 7 * F, 8 * F, kind,
+                   ear=3 / 8.0, ping=2 / 8.0, cont=3 / 8.0, taper=0.70)
+        _mk('牛脊枋')
+        o += _arm(x, y, tx, ty, 84 * F, MAT, Z(73), DAN, kind)
+        MEMBER[0] = None
+        return o
+
+    if mode == 'zj':
+        sgx = 1.0 if cx >= 0 else -1.0
+        sgy = 1.0 if cy >= 0 else -1.0
+        out += _one(cx, cy, sgx, 0.0)
+        out += _one(cx, cy, 0.0, sgy)
+        # 45° 角华栱：出跳 ×√2，足材，两根
+        for i, (r, zf) in enumerate(((27 * 1.4142 * F, 20), (47 * 1.4142 * F, 51))):
+            _d = (sgx * 0.7071, sgy * 0.7071)
+            _t = (-_d[1], _d[0])
+            out += _arm(cx + _d[0] * r * 0.5, cy + _d[1] * r * 0.5,
+                        _d[0], _d[1], r * 1.35, TSU, Z(zf), ZU, kind)
+        _PART[0] = _prev
+        return out
+
+    for (x, y) in pts:
+        vx, vy = _dir(x, y)
+        out += _one(x, y, vx, vy)
+    _PART[0] = _prev
+    return out
 
 
 def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
@@ -1053,7 +1171,7 @@ def bracket_lines(pts, z0, z1, proj=0.42, mode='zt', kind='body'):
 
 
 BASE_NAME = {'plain': '素平', 'fupen': '覆盆式', 'lianban': '宝装莲瓣', 'drum': '鼓镜', 'xumizuo': '须弥座'}
-BRACKET_NAME = {'jixin': '重栱计心造', 'dan': '单栱造', 'touxin': '偷心造',
+BRACKET_NAME = {'caifen': '五铺作双抄偷心造', 'jixin': '重栱计心造', 'dan': '单栱造', 'touxin': '偷心造',
                 'ang': '双下昂（唐辽）', 'yidou3sheng': '一斗三升', 'xiegong': '斜拱'}
 RIDGE_NAME = {'chiwei': '鸱尾（唐式）', 'chiwen': '鸱吻（宋式）', 'zhengwen': '正吻（明清式）', 'none': ''}
 
@@ -2562,10 +2680,16 @@ def build_dian(p):
                 ln += bracket_lines([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05, mode='zj')
         else:
             _chong = bool(p.get('chong_gong', True))
-            f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt', style=bk, chong=_chong)
-            for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
-                f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05,
-                                 mode='zj', style=bk, chong=_chong)
+            if bk == 'caifen':
+                # 材分°制：尺寸全部由 95 分° = 铺作总高 推出（南禅寺五铺作双抄偷心造）
+                f += bracket_caifen(bpts, z1, z1 + bh, mode='zt')
+                for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
+                    f += bracket_caifen([(cx0, cy0)], z1, z1 + bh * 1.02, mode='zj')
+            else:
+                f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt', style=bk, chong=_chong)
+                for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
+                    f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05,
+                                     mode='zj', style=bk, chong=_chong)
             # 撩檐枋：斗栱跳头之上的通长圆木，把整排串起来、也托住檐口
             _pr = _proj * 0.95
             f += beam_ring([(-hw - _pr, -hd - _pr), (hw + _pr, -hd - _pr),
