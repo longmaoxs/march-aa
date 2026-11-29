@@ -90,6 +90,18 @@ def main():
     # 四层明度阶梯：台基最浅 → 屋顶最饱和（v2 才用）
     _TINT = [1.0] * n     # 明度与正稿一致（不再做层间明度阶梯）
 
+    # 屋面在正稿里是两层面叠出来的（0.16 的透明度叠两遍 ≈ 0.30）；
+    # 爆炸图把层拆开后只剩一层，颜色会浅一截 → 按 K 提高不透明度补偿
+    _ROOF_K = float(job.get('explodedRoofAlphaK', 1.30))
+
+    def _roof_boost(f):
+        q, kind, meta = SP._fs(f)
+        m2 = dict(meta)
+        if kind == 'accent' and isinstance(m2.get('alpha'), int):
+            a = m2['alpha']
+            m2['alpha'] = max(0, min(255, int(round(a * _ROOF_K))))
+        return (q, kind, m2)
+
     def _tint(f, k):
         q, kind, meta = SP._fs(f)
         m2 = dict(meta)
@@ -103,7 +115,7 @@ def main():
         if i == n - 1:
             dz += gap * 0.75          # 屋顶与斗栱之间再多留一道缝
         _k = _TINT[i] if a.v2 else 1.0
-        ex_f += [_tint(shift_face(f, dz), _k) for f in bands[i]]
+        ex_f += [_tint(_roof_boost(shift_face(f, dz)), _k) for f in bands[i]]
         ex_l += [shift_line(ln, dz) for ln in lbands[i]]
 
     cv = SP.Canvas(W, H)
