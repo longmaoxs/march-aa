@@ -1111,8 +1111,13 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
     _prev = _PART[0]; part('屋面')
     faces, lines = [], []
     XG0, XG1 = rx0, rx1                     # 山花所在 x（= 正脊两端）
-    HS = eave_z + (ridge_z - eave_z) * sh   # 山花底边标高
-    BG = yh * (1.0 - sh)                    # 山花底边半宽
+    # 举折：整条坡面用同一个 t（0=檐口 → 1=正脊）的幂函数 z = eave + (ridge-eave)·t^P，
+    # 「主坡」与「上段坡」共用这条曲线，接缝处标高与斜率都连续，剖面不会出现折角。
+    P = float(curve)
+    # sh 是「山花底边在总举高里的位置」（0.55 = 上面 55% 是山花），反解出对应的 t，再定 BG
+    _t1 = sh ** (1.0 / P)
+    BG = yh * (1.0 - _t1)                    # 山花底边半宽
+    HS = eave_z + (ridge_z - eave_z) * sh    # 山花底边标高
     A0, A1 = x0, x1
 
     # 翼角起翘：只在四角抬起（t=1 于角点），坡面其余部分不动
@@ -1126,15 +1131,14 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
         return eave_z + lift * (t ** 2.6)
 
     # 主坡（前后各一片）：按举折曲线分带 —— 檐口平缓、近脊陡，凹曲面
-    # 参数化：t=0 檐口线 [A0,A1]，t=1 山花底 [XG0,XG1]；z(t) = eave + (HS-eave)·t^P
-    P = float(curve)
+    # 参数化：t=0 檐口线 [A0,A1]，t=_t1 山花底 [XG0,XG1]；z(t) = eave + (ridge-eave)·t^P
     NB = max(2, int(bands))
 
     def _yt(t):
-        return yh + (BG - yh) * t
+        return yh + (BG - yh) * (t / _t1)
 
     def _zslope(t):
-        return eave_z + (HS - eave_z) * (t ** P)
+        return eave_z + (ridge_z - eave_z) * (t ** P)
 
     def _xl(t):
         return A0 + (XG0 - A0) * t
@@ -1147,7 +1151,7 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
         y = yh * sgn
         al = _ral(0, sgn)
         for i in range(NB):
-            t0, t1 = i / float(NB), (i + 1) / float(NB)
+            t0, t1 = i / float(NB) * _t1, (i + 1) / float(NB) * _t1
             if i == 0:
                 # 檐口边按 9 点采样，跟 _ez 的起翘曲线一致（否则线与面错开一条"翘边"）
                 low = [(A1 - (A1 - A0) * k / _nb, y,
@@ -1159,12 +1163,14 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
                   (_xr(t1), _yt(t1) * sgn, _zslope(t1))]
             faces.append(_F(tuple(low + up), kind, alpha=al, edge=0.0))
         # 上段坡（山花底 → 正脊）：x 不再收缩，只在 y 方向收到脊
-        for i in range(NB):
-            u0, u1 = i / float(NB), (i + 1) / float(NB)
-            y0 = BG + (0.0 - BG) * u0
-            y1 = BG + (0.0 - BG) * u1
-            z0 = HS + (ridge_z - HS) * (u0 ** P)
-            z1 = HS + (ridge_z - HS) * (u1 ** P)
+        _nb2 = max(2, NB // 2 + 1)
+        for i in range(_nb2):
+            u0 = _t1 + (1.0 - _t1) * i / float(_nb2)
+            u1 = _t1 + (1.0 - _t1) * (i + 1) / float(_nb2)
+            y0 = BG + (0.0 - BG) * ((u0 - _t1) / (1.0 - _t1))
+            y1 = BG + (0.0 - BG) * ((u1 - _t1) / (1.0 - _t1))
+            z0 = _zslope(u0)
+            z1 = _zslope(u1)
             faces.append(_F(((XG0, y0 * sgn, z0), (XG1, y0 * sgn, z0),
                              (XG1, y1 * sgn, z1), (XG0, y1 * sgn, z1)), kind, alpha=al, edge=0.0))
         # 瓦垄：沿举折曲线采样，x 在坡内按比例收缩
@@ -1173,8 +1179,9 @@ def roof_xieshan(x0, x1, yh, eave_z, rx0, rx1, ridge_z, sh=0.55, bands=4,
             u = float(j) / nt
             pts = []
             for k in range(9):
-                t = k / 8.0
-                xx = _xl(t) + (_xr(t) - _xl(t)) * u
+                t = k / 8.0 * _t1
+                _tt = t / _t1
+                xx = _xl(_tt) + (_xr(_tt) - _xl(_tt)) * u
                 pts.append((xx, _yt(t) * sgn, _zslope(t) + 0.012))
             for k in range(len(pts) - 1):      # _line_parts 只吃两点线段，多点自己拆
                 lines.append((pts[k], pts[k + 1], ACCENT_SOFT, 0.5, None))
