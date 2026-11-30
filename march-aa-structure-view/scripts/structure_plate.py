@@ -2929,6 +2929,22 @@ def build_dian(p):
                              (_Lxy, _p1[2] + _h), (0.0, _p0[2] + _h)]
                     f += _slab((_p0[0], _p0[1]), (_dx / _Lxy, _dy / _Lxy),
                                (-_dy / _Lxy, _dx / _Lxy), _prof, _w)
+        # 角替：转角处填在「角梁 ↔ 递角栿」夹缝里的三角垫木（唐构转角常见做法）
+        # 剖面是直角三角形：长边贴着递角栿顶，短边贴着角梁底
+        for _sx in (-1, 1):
+            for _sy in (-1, 1):
+                _ux, _uy = -_sx * 0.7071, -_sy * 0.7071
+                _Lk = min(abs(ihw), abs(ihd))
+                if _Lk < 0.3:
+                    _Lk = min(hw, hd) * 0.45
+                _Lk = min(_Lk * 0.34, 0.55)
+                _px, _py = _sx * hw + _ux * _Lk * 0.5, _sy * hd + _uy * _Lk * 0.5
+                _zk0 = z1 + 51 * _F3
+                _zk1 = z1 + 72 * _F3
+                _prof = [(0.0, _zk0), (_Lk, _zk0), (0.0, _zk1)]
+                f += _slab((_px - _ux * _Lk * 0.5, _py - _uy * _Lk * 0.5), (_ux, _uy),
+                           (-_uy, _ux), _prof, 13 * _F3)
+
         # 递角栿：从角柱头沿 45° 斜向屋内，托住大角梁的后尾（否则角梁内端无支承）
         for _sx in (-1, 1):
             for _sy in (-1, 1):
