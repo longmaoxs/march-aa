@@ -78,36 +78,18 @@ def depth(p):
     return p[0] * 0.62 + p[1] * 0.62 - p[2] * 0.48
 
 
-# ── 分件爆炸：同一构件整体沿 z 抬起，构件之间不再互相穿插
-ORDER = ['栌斗', '泥道栱', '华栱（第一跳）', '交互斗', '华栱（第二跳）',
-         '散斗', '驼峰', '柱头枋', '牛脊枋', '橑檐枋']
-groups = {}
-for f in faces:
-    nm = SP._fs(f)[2].get('member') or '其他'
-    groups.setdefault(nm, []).append(f)
-
-names = [n for n in ORDER if n in groups] + [n for n in groups if n not in ORDER]
-STEP = 0.30            # 每件抬高 0.30 m（约 18 分°）
-_dz = {}
-for i, nm in enumerate(names):
-    _dz[nm] = (len(names) - 1 - i) * -STEP   # 按构造序自上而下排开
-
-# bbox 用爆炸后的坐标重算
-def _shift(p3, dz):
-    return (p3[0], p3[1], p3[2] + dz)
-
-
+# ── 装配轴测：不移动构件（铺好的样子），画家算法 + 逐面「先填后描」
+#    填 = 木色（按朝向三档明度），描 = 墨色实线；因为顺序是远→近，
+#    近面的填充会盖住远面的描边 → 自然的遮挡剔除，线不乱、结构清楚。
 _uv = []
-for nm in names:
-    for f in groups[nm]:
-        for q in SP._fs(f)[0]:
-            qq = _shift(q, _dz[nm])
-            _uv.append(((qq[0] - qq[1]) * C, (qq[0] + qq[1]) * SN - qq[2] * ZK))
+for f in faces:
+    for q in SP._fs(f)[0]:
+        _uv.append(((q[0] - q[1]) * C, (q[0] + q[1]) * SN - q[2] * ZK))
 umin = min(u for u, v in _uv); umax = max(u for u, v in _uv)
 vmin = min(v for u, v in _uv); vmax = max(v for u, v in _uv)
 
-BBX, BBY, BBW, BBH = 60, 286, 1240, 1560
-k2 = min(BBW / (umax - umin), BBH / (vmax - vmin)) * 0.92
+BBX, BBY, BBW, BBH = 60, 292, 1230, 1520
+k2 = min(BBW / (umax - umin), BBH / (vmax - vmin)) * 0.94
 ox2 = BBX + (BBW - k2 * (umax - umin)) / 2 - k2 * umin
 oy2 = BBY + (BBH - k2 * (vmax - vmin)) / 2 - k2 * vmin
 
@@ -122,34 +104,50 @@ def _d(p3):
     return p3[0] * 0.62 + p3[1] * 0.62 - p3[2] * 0.48
 
 
-anchors = []
-for nm in sorted(names, key=lambda n: min(_fs_z(n) for n in [n]) if False else min(
-        _shift(q, _dz[n])[2] for f in groups[n] for q in SP._fs(f)[0])):
-    for f in sorted(groups[nm], key=lambda f: sum(_d(_shift(q, _dz[nm])) for q in SP._fs(f)[0]) / 4.0):
-        q, kind, meta = SP._fs(f)
-        pts = [P2(_shift(pp, _dz[nm])) for pp in q]
-        dr.polygon(pts, fill=(206, 190, 170, 210))
-        dr.line(pts + [pts[0]], fill=(32, 36, 40, 250), width=2 if kind == 'body' else 1)
-    qs = [P2(_shift(q, _dz[nm])) for f in groups[nm] for q in SP._fs(f)[0]]
-    anchors.append((nm, qs))
+# 顶面最亮、侧面中等、底面最暗（等测三点明度）
+def _shade(nrm):
+    n = nrm
+    t = 0.55 * n[2] + 0.35 * ((-n[0] - n[1]) * 0.7071) + 0.10
+    t = max(0.0, min(1.0, t))
+    return (int(206 + 34 * t), int(186 + 40 * t), int(162 + 44 * t))
 
-# ── 构件标注（右侧一列，按 y 基本序推开）
+
+def _nrm(q):
+    (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = q[0], q[1], q[2]
+    ux, uy, uz = x2 - x1, y2 - y1, z2 - z1
+    vx, vy, vz = x3 - x1, y3 - y1, z3 - z1
+    nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    L = (nx * nx + ny * ny + nz * nz) ** 0.5 or 1.0
+    return (nx / L, ny / L, nz / L)
+
+
+groups = {}
+for f in faces:
+    groups.setdefault(SP._fs(f)[2].get('member') or '其他', []).append(f)
+
+for f in sorted(faces, key=lambda f: sum(_d(q) for q in SP._fs(f)[0]) / 4.0):
+    q, kind, meta = SP._fs(f)
+    pts = [P2(pp) for pp in q]
+    dr.polygon(pts, fill=_shade(_nrm(q)))
+    dr.line(pts + [pts[0]], fill=(30, 34, 38), width=2 if kind == 'body' else 1)
+
+# ── 构件标注
 items = []
-for nm, qs in anchors:
+for nm in groups:
+    qs = [P2(q) for f in groups[nm] for q in SP._fs(f)[0]]
     qs.sort(key=lambda t: t[0])
-    cx = sum(t[0] for t in qs) / len(qs)
-    cy = sum(t[1] for t in qs) / len(qs)
-    items.append((cx, cy, nm.replace('（', '(').replace('）', ')')))
+    items.append((sum(t[0] for t in qs) / len(qs), sum(t[1] for t in qs) / len(qs),
+                  nm.replace('（', '(').replace('）', ')')))
 items.sort(key=lambda t: t[1])
 xr = W - 40
 for i, (cx, cy, tx) in enumerate(items):
     ty = 360 + i * 118
-    dr.line([(cx, cy), (xr - 300, ty)], fill=(150, 44, 38, 220), width=2)
+    dr.line([(cx, cy), (xr - 300, ty)], fill=(150, 44, 38, 210), width=2)
     dr.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=acc)
     dr.text((xr, ty), tx, font=f_l, fill=ink, anchor='rm')
 
 # ── 注记
-notes = ['▍可见轮廓　·　面为半透明薄纱，所有棱线一律实线画出（不遮挡、不画虚线，结构可穿透阅读）',
+notes = ['装配轴测　·　构件都在原位（未拆开），按视深逐面遮挡，明暗分三层看出前后关系',
          '单位 m　·　铺作总高 95 分° = %.2f m　·　材厚 10 分° = %.0f mm　·　1 分° = %.1f mm'
          % (bh, bh / 95.0 * 10 * 1000, F * 1000),
          '双抄偷心造：跳头不放横栱；正心泥道栱上叠两层柱头枋，其上驼峰、皿板、散斗托牛脊枋。',
