@@ -75,7 +75,7 @@ def main():
     m=1.6
     x0,x1,y0,y1=bx0-m,bx1+m,by0-m,by1+m
     if a.sheet:
-        k=min((1800-58-300)/(x1-x0), (2400-330-330)/(y1-y0))
+        k=min((1800-52-228)/(x1-x0), (2400-320-300)/(y1-y0))
     else:
         k=a.px
     W=int((x1-x0)*k); Hh=int((y1-y0)*k)
@@ -178,18 +178,18 @@ def main():
         _items=[]
         if cols:
             _c=max(cols,key=lambda t:-(t[0]-t[1]))
-            _items.append((*P(*_c),'檐柱'))
+            _items.append((*P(*_c),'柱'))
         if brk:
             _b=max(brk,key=lambda t:-(abs(t[0])+abs(t[1])))
-            _items.append((*P(*_b),'转角铺作'))
+            _items.append((*P(*_b),'转角'))
             _mx=max(abs(c[0]) for c in brk)
             _row=[q for q in brk if abs(abs(q[0])-_mx)<1e-6]
-            if len(_row)>1: _items.append((*P(*_row[len(_row)//2]),'柱头铺作'))
+            if len(_row)>1: _items.append((*P(*_row[len(_row)//2]),'柱头'))
         _gi=[(q[0],q[1]) for f in faces for q in (SP._fs(f)[0] or []) if SP._fs(f)[2].get('part')=='台基']
         if _gi: _items.append((*P(*max(_gi,key=lambda t:t[1])),'台基'))
-        PK.callouts(sheet,dr,W,_items,gap_min=74,xr=W-40)
-        PK.scalebar(dr,60,2400-215,k,2.0)
-        PK.notes(dr,60,2400-350,['单位 m','剖切标高 %.2f m（台基顶 + %.2f m）'%(H,a.at)])
+        PK.callouts(sheet,dr,W,_items,gap_min=78,xr=W-34)
+        PK.scalebar(dr,52,2400-215,k,2.0)
+        PK.notes(dr,52,2400-352,['单位 m','剖切标高 %.2f m（台基顶 + %.2f m）'%(H,a.at)])
         PK.logo(sheet,dr,W,2400,bottom=96)
         sheet.save(a.out); print('saved',a.out,sheet.size); return
     if a.no_header:

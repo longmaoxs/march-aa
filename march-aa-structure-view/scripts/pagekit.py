@@ -33,7 +33,7 @@ def callouts(sheet, dr, W, items, gap_min=64, xr=None, fs=None):
     for _,py,_ in items:
         y=py if prev is None else max(py, prev+gap_min)
         ys.append(y); prev=y
-    _f = F(fs or int(1800*0.024))
+    _f = F(fs or int(1800*0.0225))
     x_right = xr if xr else W - 56
     _maxw = max(dr.textlength(t, font=_f) for _,_,t in items)
     x_tail = x_right - _maxw - 18          # 引线折点（文字左端再往左 18px）

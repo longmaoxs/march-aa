@@ -51,7 +51,7 @@ def main():
             us.append(PU(pt)); vs.append(PV(pt))
     u0,u1=min(us),max(us); v0,v1=min(vs),max(vs)
     if a.sheet:
-        k=min((1800-58-365)/(u1-u0), (2400-320-330)/(v1-v0))
+        k=min((1800-52-238)/(u1-u0), (2400-300-300)/(v1-v0))
         x0,x1=u0-0.15,u1+0.15; y0,y1=v0-0.6,v1+0.5
         W,Hh2=1800,2400
         _ch=k*(v1-v0)
@@ -87,16 +87,16 @@ def main():
                 _cur=_parts.get(partn)
                 if _cur is None or _pt[0]>_cur[0]: _parts[partn]=_pt
         PK.header(dr, W, a.title or job.get('title',''), a.sub)
-        LAB=[('屋面','屋面'),('正脊','正脊·鸱尾'),('斗拱','斗栱'),('额枋','额枋'),
-             ('柱身','檐柱'),('门窗','直棂窗·板门'),('台基','台基·踏道')]
+        LAB=[('屋面','屋面'),('正脊','正脊'),('斗拱','斗栱'),('额枋','额枋'),
+             ('柱身','柱'),('门窗','门窗'),('台基','台基')]
         items=[]
         for pn,txt in LAB:
             if pn in _parts:
                 u,v=_parts[pn]
                 items.append((*P(u,v), txt))
-        PK.callouts(sheet, dr, W, items, gap_min=72, xr=W-40)
-        PK.scalebar(dr, 60, 2400-215, k, 2.0)
-        PK.notes(dr, 60, 2400-350, ['单位 m', '正投影；被屋面遮挡的构件不画'] )
+        PK.callouts(sheet, dr, W, items, gap_min=76, xr=W-34)
+        PK.scalebar(dr, 52, 2400-215, k, 2.0)
+        PK.notes(dr, 52, 2400-352, ['单位 m', '正投影；被屋面遮挡的构件不画'] )
         PK.logo(sheet, dr, W, 2400, bottom=96)
         sheet.save(a.out); print('saved',a.out,sheet.size); return
     m=0.9; k=a.px
