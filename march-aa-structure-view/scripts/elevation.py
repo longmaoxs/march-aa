@@ -51,11 +51,11 @@ def main():
             us.append(PU(pt)); vs.append(PV(pt))
     u0,u1=min(us),max(us); v0,v1=min(vs),max(vs)
     if a.sheet:
-        k=min((1800-70-430)/(u1-u0), (2400-330-230)/(v1-v0))
-        x0,x1=u0-0.35,u1+0.35; y0,y1=v0-1.0,v1+0.8
+        k=min((1800-58-365)/(u1-u0), (2400-320-330)/(v1-v0))
+        x0,x1=u0-0.15,u1+0.15; y0,y1=v0-0.6,v1+0.5
         W,Hh2=1800,2400
         _ch=k*(v1-v0)
-        top=max(200, int(200+(Hh2-200-260-_ch)*0.42))
+        top=max(215, int((Hh2-_ch)/2 + 10))
         sheet=Image.new('RGB',(W,Hh2),PAPER); dr=ImageDraw.Draw(sheet)
         import pagekit as PK
         def P(u,v): return (k*(u-x0), top+k*(v-v0))
@@ -94,10 +94,10 @@ def main():
             if pn in _parts:
                 u,v=_parts[pn]
                 items.append((*P(u,v), txt))
-        PK.callouts(sheet, dr, W, items, gap_min=54, xr=W-236)
-        PK.scalebar(dr, 70, 2400-190, k, 2.0)
-        PK.notes(dr, 70, 2400-330, ['单位 m', '正投影，未剖面；被遮构件不画' if a.view=='front' else '正投影，未剖面'])
-        PK.logo(sheet, dr, W, 2400, bottom=120)
+        PK.callouts(sheet, dr, W, items, gap_min=72, xr=W-40)
+        PK.scalebar(dr, 60, 2400-215, k, 2.0)
+        PK.notes(dr, 60, 2400-350, ['单位 m', '正投影；被屋面遮挡的构件不画'] )
+        PK.logo(sheet, dr, W, 2400, bottom=96)
         sheet.save(a.out); print('saved',a.out,sheet.size); return
     m=0.9; k=a.px
     x0,x1=u0-2.9,u1+0.7; y0,y1=v0-(m+1.2),v1+m   # 左侧留尺寸链

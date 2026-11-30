@@ -49,6 +49,8 @@ def main():
     ap.add_argument('--json',required=True); ap.add_argument('--out',required=True)
     ap.add_argument('--at',type=float,default=1.1); ap.add_argument('--px',type=float,default=150.0)
     ap.add_argument('--no-header',action='store_true',help='不画标题/图例/数据行（拼版用）')
+    ap.add_argument('--sheet',action='store_true',help='出 1800×2400 正稿页')
+    ap.add_argument('--title',default=''); ap.add_argument('--sub',default='')
     a=ap.parse_args()
 
     job=json.load(open(a.json,encoding='utf-8')); p=dict(job.get('params') or {})
@@ -70,12 +72,21 @@ def main():
     xs=[q[0] for f in faces for q in SP._fs(f)[0]]
     ys=[q[1] for f in faces for q in SP._fs(f)[0]]
     bx0,bx1,by0,by1=min(xs),max(xs),min(ys),max(ys)
-    m=2.4
+    m=1.6
     x0,x1,y0,y1=bx0-m,bx1+m,by0-m,by1+m
-    k=a.px
+    if a.sheet:
+        k=min((1800-58-300)/(x1-x0), (2400-330-330)/(y1-y0))
+    else:
+        k=a.px
     W=int((x1-x0)*k); Hh=int((y1-y0)*k)
-    top=118; bot=250
-    sheet=Image.new('RGB',(W,Hh+top+bot),PAPER); dr=ImageDraw.Draw(sheet)
+    if a.sheet:
+        W,Hh=1800,2400
+    if a.sheet:
+        top=250; bot=0
+        sheet=Image.new('RGB',(W,Hh),PAPER); dr=ImageDraw.Draw(sheet)
+    else:
+        top=118; bot=250
+        sheet=Image.new('RGB',(W,Hh+top+bot),PAPER); dr=ImageDraw.Draw(sheet)
     def P(x,y): return (k*(x-x0), top+k*(y1-y))
 
     fT=None; fS=None
@@ -156,10 +167,31 @@ def main():
         _dash(dr,[P(ex0,ey0),P(ex1,ey0),P(ex1,ey1),P(ex0,ey1),P(ex0,ey0)],INK3,2,on=14,off=9)
 
     # 标题 / 图例 / 数据条
-    if not a.no_header:
+    if not a.no_header and not a.sheet:
         dr.text((40,26),'%s　结构平面' % (job.get('title','')), font=fT, fill=INK)
-    dr.text((40,84),'剖切标高 %.2f m（台基顶 + %.2f m）· 向 −z 看 · 单位 m' % (H,a.at), font=fXS, fill=INK2)
+    if not a.sheet:
+        dr.text((40,84),'剖切标高 %.2f m（台基顶 + %.2f m）· 向 −z 看 · 单位 m' % (H,a.at), font=fXS, fill=INK2)
     gy=Hh+top+16
+    if a.sheet:
+        import pagekit as PK
+        PK.header(dr,W,a.title or job.get('title',''),a.sub)
+        _items=[]
+        if cols:
+            _c=max(cols,key=lambda t:-(t[0]-t[1]))
+            _items.append((*P(*_c),'檐柱'))
+        if brk:
+            _b=max(brk,key=lambda t:-(abs(t[0])+abs(t[1])))
+            _items.append((*P(*_b),'转角铺作'))
+            _mx=max(abs(c[0]) for c in brk)
+            _row=[q for q in brk if abs(abs(q[0])-_mx)<1e-6]
+            if len(_row)>1: _items.append((*P(*_row[len(_row)//2]),'柱头铺作'))
+        _gi=[(q[0],q[1]) for f in faces for q in (SP._fs(f)[0] or []) if SP._fs(f)[2].get('part')=='台基']
+        if _gi: _items.append((*P(*max(_gi,key=lambda t:t[1])),'台基'))
+        PK.callouts(sheet,dr,W,_items,gap_min=74,xr=W-40)
+        PK.scalebar(dr,60,2400-215,k,2.0)
+        PK.notes(dr,60,2400-350,['单位 m','剖切标高 %.2f m（台基顶 + %.2f m）'%(H,a.at)])
+        PK.logo(sheet,dr,W,2400,bottom=96)
+        sheet.save(a.out); print('saved',a.out,sheet.size); return
     if a.no_header:
         sheet.save(a.out); print('saved',a.out,sheet.size); return
     dr.text((40,gy),'实心圆＝柱（结构）　细线＝墙（围护）　方框＝斗栱落点（朱色＝转角）　虚线＝檐口投影　A—A＝横剖位置',

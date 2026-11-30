@@ -19,11 +19,13 @@ def F(sz):
     try: return ImageFont.truetype(_FONT, sz)
     except Exception: return ImageFont.load_default()
 
-def header(dr, W, title, sub, x=64, y=48):
-    dr.text((x, y), title, font=F(64), fill=INK)
-    if sub: dr.text((x+4, y+86), sub, font=F(28), fill=INK2)
+def header(dr, W, title, sub, x=58, y=40, ts=None, ss=None):
+    ts = ts or int(1800*0.067)      # ≈120：与剖面正稿（H*0.052≈125）同量级
+    ss = ss or int(1800*0.029)      # ≈52
+    dr.text((x, y), title, font=F(ts), fill=INK)
+    if sub: dr.text((x+4, y+ts+10), sub, font=F(ss), fill=INK2)
 
-def callouts(sheet, dr, W, items, gap_min=52, xr=None):
+def callouts(sheet, dr, W, items, gap_min=64, xr=None, fs=None):
     """items: [(px,py,text)]，px/py 是引线起点（图上的锚点）。"""
     if not items: return
     items=sorted(items, key=lambda t: t[1])
@@ -31,27 +33,31 @@ def callouts(sheet, dr, W, items, gap_min=52, xr=None):
     for _,py,_ in items:
         y=py if prev is None else max(py, prev+gap_min)
         ys.append(y); prev=y
-    x_text = xr if xr else W - 210
+    _f = F(fs or int(1800*0.024))
+    x_right = xr if xr else W - 56
+    _maxw = max(dr.textlength(t, font=_f) for _,_,t in items)
+    x_tail = x_right - _maxw - 18          # 引线折点（文字左端再往左 18px）
     for (px,py,txt), y in zip(items, ys):
-        mid = max(px + 46, x_text - 96)
+        mid = min(max(px + 40, x_tail - 90), x_tail - 20)
         dr.line([(px,py),(mid,y)], fill=LEAD, width=2)
-        dr.line([(mid,y),(x_text-14,y)], fill=LEAD, width=2)
+        dr.line([(mid,y),(x_tail,y)], fill=LEAD, width=2)
         dr.ellipse([px-6,py-6,px+6,py+6], fill=ACCENT)
-        dr.text((x_text, y), txt, font=F(30), fill=INK, anchor='lm')
+        dr.text((x_right, y), txt, font=_f, fill=INK, anchor='rm')
 
-def scalebar(dr, x, y, k, meters=2.0, label='m', col=INK):
+def scalebar(dr, x, y, k, meters=2.0, label='m', col=INK, fs=None):
     """k = 每米像素。两段黑白相间的比例尺。"""
     L=int(meters*k)
     h=10
     dr.rectangle([x,y,x+L,y+h], outline=col, width=2)
     dr.rectangle([x,y,x+L//2,y+h], fill=col)
-    dr.text((x, y+h+8), '0', font=F(22), fill=col)
-    dr.text((x+L, y+h+8), '%g %s' % (meters, label), font=F(22), fill=col,
-            anchor='ma' if False else 'la')
+    _f=F(fs or int(1800*0.019))
+    dr.text((x, y+h+10), '0', font=_f, fill=col)
+    dr.text((x+L, y+h+10), '%g %s' % (meters, label), font=_f, fill=col)
 
-def notes(dr, x, y, lines, col=INK2):
+def notes(dr, x, y, lines, col=INK2, fs=None):
+    _f=F(fs or int(1800*0.019))
     for i, s in enumerate(lines):
-        dr.text((x, y + i*34), s, font=F(24), fill=col)
+        dr.text((x, y + i*46), s, font=_f, fill=col)
 
 def logo(sheet, dr, W, H, right=64, bottom=64, scale_text='1:50'):
     mk=Path('assets/brand/mark.png')
@@ -61,6 +67,6 @@ def logo(sheet, dr, W, H, right=64, bottom=64, scale_text='1:50'):
         sheet.paste(lg, (W-right-lg.width, H-bottom), lg)
         _nx = W-right-lg.width-16
         _t1='march-aa'; _t2='古建构造关系轴测 · structure view'
-        dr.text((_nx-dr.textlength(_t1,font=F(28)), H-bottom+10), _t1, font=F(28), fill=INK)
-        dr.text((_nx-dr.textlength(_t2,font=F(22)), H-bottom+46), _t2, font=F(22), fill=INK3)
-    dr.text((W-right, H-bottom-56), scale_text, font=F(30), fill=INK2, anchor='ra')
+        dr.text((_nx-dr.textlength(_t1,font=F(36)), H-bottom+6), _t1, font=F(36), fill=INK)
+        dr.text((_nx-dr.textlength(_t2,font=F(25)), H-bottom+50), _t2, font=F(25), fill=INK3)
+    dr.text((W-right, H-bottom-64), scale_text, font=F(38), fill=INK2, anchor='ra')
