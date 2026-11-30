@@ -2353,7 +2353,7 @@ def _snap_visible(model, p, reach=3.2):
         return best
     return p
 
-def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None):
+def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None, z_base=None):
     """屋架：下弦 + 两斜撑 + 脊瓜柱（任意 x 位置的排架）。
 
     apex_of(x) 给该榀的脊高：庑殿两山面那两榀不到脊，要收到撒头面上；
@@ -2367,6 +2367,10 @@ def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None):
         out += _beam3((x, -yh, z0), (x, 0, zt), bw, kind)            # 南斜撑
         out += _beam3((x, yh, z0), (x, 0, zt), bw, kind)             # 北斜撑
         out += _beam3((x, 0, z0), (x, 0, zt), bw * 0.8, kind)        # 脊瓜柱
+        if z_base is not None and z_base < z0 - 1e-6:
+            # 下弦到栿顶之间的瓜柱：不做就悬空（栿在斗栱 51–72 分°，屋架在 95 分° 之上）
+            for _yy in (-yh, 0.0, yh):
+                out += _beam3((x, _yy, z_base), (x, _yy, z0), bw * 0.7, kind)
     _PART[0] = _prev
     return out
 
@@ -2925,6 +2929,14 @@ def build_dian(p):
                              (_Lxy, _p1[2] + _h), (0.0, _p0[2] + _h)]
                     f += _slab((_p0[0], _p0[1]), (_dx / _Lxy, _dy / _Lxy),
                                (-_dy / _Lxy, _dx / _Lxy), _prof, _w)
+        # 递角栿：从角柱头沿 45° 斜向屋内，托住大角梁的后尾（否则角梁内端无支承）
+        for _sx in (-1, 1):
+            for _sy in (-1, 1):
+                _ux, _uy = -_sx * 0.7071, -_sy * 0.7071
+                _L = min(abs(ihw), abs(ihd)) if min(abs(ihw), abs(ihd)) > 0.3 else min(hw, hd) * 0.45
+                _cx2 = _sx * hw + _ux * _L * 0.5
+                _cy2 = _sy * hd + _uy * _L * 0.5
+                f += _bar(_cx2, _cy2, _ux, _uy, _L, 15 * _F3, z1 + 51 * _F3, z1 + 72 * _F3)
         part(_prev)
 
     # 檐椽：透明屋面下无法用「画在屋面上」的方式表达（会成条纹），暂缺，见 CHANGELOG
@@ -3018,7 +3030,10 @@ def build_dian(p):
             f += beam_ring([(xs[0], -hd * 0.55), (xs[-1], -hd * 0.55)], zz, zz + 0.13, 0.10)
             f += beam_ring([(xs[0], hd * 0.55), (xs[-1], hd * 0.55)], zz, zz + 0.13, 0.10)
     else:
-        f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex)
+        _ztop_beam = None
+        if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
+            _ztop_beam = z1 - bh + 72 * (bh / (95.0 if bk == 'caifen' else 116.0))
+        f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex, z_base=_ztop_beam)
     cal.append({'at': (xs[1] + (xs[2]-xs[1])*0.5, -hd * 0.42, z1 - 1.35), 'label': '梁架'})
 
     # 传力链：从构件拓扑自动推（不再手写坐标）；推不出来再退回固定链
