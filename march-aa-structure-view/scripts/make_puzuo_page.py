@@ -78,13 +78,75 @@ def depth(p):
     return p[0] * 0.62 + p[1] * 0.62 - p[2] * 0.48
 
 
-fs_sorted = sorted(faces, key=lambda f: sum(depth(p) for p in SP._fs(f)[0]) / 4.0)
-for f in fs_sorted:
-    q, kind, meta = SP._fs(f)
-    pts = [P(pp) for pp in q]
-    dr.polygon(pts, fill=(210, 196, 178, 24))
-    w = 2 if kind == 'body' else 1
-    dr.line(pts + [pts[0]], fill=(38, 42, 46, 240), width=w)
+# ── 分件爆炸：同一构件整体沿 z 抬起，构件之间不再互相穿插
+ORDER = ['栌斗', '泥道栱', '华栱（第一跳）', '交互斗', '华栱（第二跳）',
+         '散斗', '驼峰', '柱头枋', '牛脊枋', '橑檐枋']
+groups = {}
+for f in faces:
+    nm = SP._fs(f)[2].get('member') or '其他'
+    groups.setdefault(nm, []).append(f)
+
+names = [n for n in ORDER if n in groups] + [n for n in groups if n not in ORDER]
+STEP = 0.30            # 每件抬高 0.30 m（约 18 分°）
+_dz = {}
+for i, nm in enumerate(names):
+    _dz[nm] = (len(names) - 1 - i) * -STEP   # 按构造序自上而下排开
+
+# bbox 用爆炸后的坐标重算
+def _shift(p3, dz):
+    return (p3[0], p3[1], p3[2] + dz)
+
+
+_uv = []
+for nm in names:
+    for f in groups[nm]:
+        for q in SP._fs(f)[0]:
+            qq = _shift(q, _dz[nm])
+            _uv.append(((qq[0] - qq[1]) * C, (qq[0] + qq[1]) * SN - qq[2] * ZK))
+umin = min(u for u, v in _uv); umax = max(u for u, v in _uv)
+vmin = min(v for u, v in _uv); vmax = max(v for u, v in _uv)
+
+BBX, BBY, BBW, BBH = 60, 286, 1240, 1560
+k2 = min(BBW / (umax - umin), BBH / (vmax - vmin)) * 0.92
+ox2 = BBX + (BBW - k2 * (umax - umin)) / 2 - k2 * umin
+oy2 = BBY + (BBH - k2 * (vmax - vmin)) / 2 - k2 * vmin
+
+
+def P2(p3):
+    u = (p3[0] - p3[1]) * C
+    v = (p3[0] + p3[1]) * SN - p3[2] * ZK
+    return (ox2 + k2 * u, oy2 + k2 * v)
+
+
+def _d(p3):
+    return p3[0] * 0.62 + p3[1] * 0.62 - p3[2] * 0.48
+
+
+anchors = []
+for nm in sorted(names, key=lambda n: min(_fs_z(n) for n in [n]) if False else min(
+        _shift(q, _dz[n])[2] for f in groups[n] for q in SP._fs(f)[0])):
+    for f in sorted(groups[nm], key=lambda f: sum(_d(_shift(q, _dz[nm])) for q in SP._fs(f)[0]) / 4.0):
+        q, kind, meta = SP._fs(f)
+        pts = [P2(_shift(pp, _dz[nm])) for pp in q]
+        dr.polygon(pts, fill=(206, 190, 170, 210))
+        dr.line(pts + [pts[0]], fill=(32, 36, 40, 250), width=2 if kind == 'body' else 1)
+    qs = [P2(_shift(q, _dz[nm])) for f in groups[nm] for q in SP._fs(f)[0]]
+    anchors.append((nm, qs))
+
+# ── 构件标注（右侧一列，按 y 基本序推开）
+items = []
+for nm, qs in anchors:
+    qs.sort(key=lambda t: t[0])
+    cx = sum(t[0] for t in qs) / len(qs)
+    cy = sum(t[1] for t in qs) / len(qs)
+    items.append((cx, cy, nm.replace('（', '(').replace('）', ')')))
+items.sort(key=lambda t: t[1])
+xr = W - 40
+for i, (cx, cy, tx) in enumerate(items):
+    ty = 360 + i * 118
+    dr.line([(cx, cy), (xr - 300, ty)], fill=(150, 44, 38, 220), width=2)
+    dr.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=acc)
+    dr.text((xr, ty), tx, font=f_l, fill=ink, anchor='rm')
 
 # ── 注记
 notes = ['▍可见轮廓　·　面为半透明薄纱，所有棱线一律实线画出（不遮挡、不画虚线，结构可穿透阅读）',
