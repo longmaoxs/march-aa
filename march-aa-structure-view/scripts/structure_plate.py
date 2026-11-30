@@ -1613,7 +1613,7 @@ def roof_barrel(x0, x1, half, eave_z, rise, seg=8, kind='accent'):
     return faces, lines
 
 
-def ridge_box(x0, x1, z, h=0.30, chiwen=True, kind='body', orn=None):
+def ridge_box(x0, x1, z, h=0.30, chiwen=True, kind='body', orn=None, orn_scale=1.0):
     """正脊 + 脊饰。orn: none|chiwei(唐,鱼尾内卷)|chiwen(宋,兽头吞脊)|zhengwen(明清,带剑把)"""
     _prev = _PART[0]; part('正脊')
     if orn is None:
@@ -1621,7 +1621,7 @@ def ridge_box(x0, x1, z, h=0.30, chiwen=True, kind='body', orn=None):
     out = box(x0, -0.11, z, x1, 0.11, z + h, kind)
     if orn == 'none':
         return out
-    H = h * 3.1 if orn != 'zhengwen' else h * 2.6
+    H = (h * 3.1 if orn != 'zhengwen' else h * 2.6) * orn_scale
     for rx, sgn in ((x0, -1.0), (x1, 1.0)):
         if orn == 'chiwei':      # 唐：鱼尾形，尾尖向内卷，无兽头
             prof = [(0.00, 0.00), (0.30, 0.14), (0.46, 0.46), (0.44, 0.80),
@@ -1635,6 +1635,7 @@ def ridge_box(x0, x1, z, h=0.30, chiwen=True, kind='body', orn=None):
                     (0.34, 0.74), (0.20, 0.86), (0.04, 0.80), (-0.06, 0.56),
                     (-0.04, 0.24)]
         xa, xb = rx - 0.065, rx + 0.065
+        _xs = 0.86      # 轮廓横向收窄：实测鸱尾比原来这版瘦
         if orn in ('chiwei', 'chiwen'):      # 尾根扎进脊身：基部从脊顶 z 起算，并在脊上补一段脊脚
             zbase = z
             out += box(rx - 0.09, -0.135, z, rx + 0.09, 0.135, z + h * 0.34, kind)
@@ -1643,8 +1644,8 @@ def ridge_box(x0, x1, z, h=0.30, chiwen=True, kind='body', orn=None):
         # 脊饰的宽面在 **x-z 平面**（沿正脊方向展开、厚度在 y 方向）：
         # 这样从正面看到的是鱼尾剪影，剖面（切于 x=0 沿 +x 看）里看到的是它的一片端面厚度，
         # 不会像原来那样在剖面上横出一块斜鳍。
-        pts = [(rx - sgn * yy, zbase + zz * H) for yy, zz in prof]
-        ya, yb = -0.075, 0.075
+        pts = [(rx - sgn * yy * _xs, zbase + zz * H) for yy, zz in prof]
+        ya, yb = -0.062, 0.062
         out.append(_F(tuple((px, ya, pz) for px, pz in pts), kind))
         out.append(_F(tuple((px, yb, pz) for px, pz in reversed(pts)), kind))
         for i in range(len(pts)):
@@ -3028,7 +3029,8 @@ def build_dian(p):
                               curve=float(p.get('juzhe', 1.0)))
         f += rf
         ln += rl
-        f += ridge_box(-hw + _ss, hw - _ss, ridge, float(p.get('ridge_h', 0.26)), orn=ro if p.get('chiwen', True) else 'none')
+        f += ridge_box(-hw + _ss, hw - _ss, ridge, float(p.get('ridge_h', 0.26)), orn=ro if p.get('chiwen', True) else 'none',
+                       orn_scale=float(p.get('orn_scale', 0.82)))
         cal.append({'at': (hw * 0.32, -ey * 0.5, z1 + 0.55), 'label': '歇山屋面'})
         cal.append({'at': (hw - 1.75, 0, z1 + 1.4), 'label': '山花'})
         cal.append({'at': (-hw * 0.72, 0, ridge + 0.42), 'label': '正脊' + RIDGE_NAME.get(ro, '鸱尾')})

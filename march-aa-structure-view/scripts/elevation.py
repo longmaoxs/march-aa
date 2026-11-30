@@ -73,7 +73,16 @@ def main():
         q,kind,meta=SP._fs(f)
         if not q: continue
         poly=[P(PU(pt),PV(pt)) for pt in q]
-        w=2 if meta.get('part') in ('屋面','歇山屋面','四坡屋面','正脊','台基') else 1
+        if meta.get('part') == '台基':
+            # 台基/踏道是多个箱体，逐面描边会叠成同心矩形；只描「大面」（正立面主面），
+            # 小面（踏步、侧帮）留填色不描边，这样轮廓干净又不丢台基边线
+            _a=0.0
+            for i in range(len(q)):
+                x1_,y1_=q[i][0],q[i][2]; x2_,y2_=q[(i+1)%len(q)][0],q[(i+1)%len(q)][2]
+                _a+=x1_*y2_-x2_*y1_
+            if abs(_a)*0.5 < 1.2:
+                continue
+        w=2 if meta.get('part') in ('屋面','歇山屋面','四坡屋面','正脊') else 1
         dr.line(poly+[poly[0]], fill=INK, width=w)
 
     # 尺寸：柱高 / 通高
