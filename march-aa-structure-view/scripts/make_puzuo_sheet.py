@@ -37,6 +37,8 @@ def main():
     ap.add_argument('--theme', default=None)
     ap.add_argument('--pick', default='斗拱[1]', help='取哪一朵（默认第 1 个实例）')
     ap.add_argument('--size', default='3000x2120')
+    ap.add_argument('--no-header', action='store_true')
+    ap.add_argument('--no-axo', action='store_true')
     a = ap.parse_args()
     global W, H
     W, H = [int(v) for v in a.size.lower().split('x')]
@@ -68,12 +70,15 @@ def main():
     f_n = SP.font('num', int(30 * ts))
     mx = int(150 * ts)
     top = int(120 * ts)
-    cv.poly([(mx, top), (mx + int(14 * ts), top), (mx + int(14 * ts), top + int(120 * ts)),
-             (mx, top + int(120 * ts))], SP.ACCENT, None, 0)
-    cv.text(mx + int(46 * ts), top + int(8 * ts),
-            (job.get('title') or '').split('·')[0].strip() + ' · 柱头铺作', f_t, SP.INK)
-    cv.text(mx + int(46 * ts), top + int(112 * ts),
-            '五铺作双抄偷心造 · 材厚 10 分°（二等材）· 侧样', f_s, SP.ACCENT)
+    if not a.no_header:
+        cv.poly([(mx, top), (mx + int(14 * ts), top), (mx + int(14 * ts), top + int(120 * ts)),
+                 (mx, top + int(120 * ts))], SP.ACCENT, None, 0)
+    if not a.no_header:
+        cv.text(mx + int(46 * ts), top + int(8 * ts),
+                (job.get('title') or '').split('·')[0].strip() + ' · 柱头铺作', f_t, SP.INK)
+    if not a.no_header:
+        cv.text(mx + int(46 * ts), top + int(112 * ts),
+                '五铺作双抄偷心造 · 材厚 10 分°（二等材）· 侧样', f_s, SP.ACCENT)
 
     # ── 侧样（铺作侧样是看"出跳"的唯一正确视图）：u = −y（檐外向右）、v = −z
     ex0, ex1 = mx, int(W * 0.62)
@@ -98,16 +103,17 @@ def main():
     zdraw.paint(cv, faces, ax, depth_w=((0, -1.0, 0) if _axis == 'y' else (-1.0, 0, 0)))
 
     # ── 右上：轴测小图
-    ax0, ax1 = int(W * 0.70), W - int(90 * ts)
-    ay0, ay1 = int(H * 0.30), int(H * 0.74)
-    umin, vmin, umax, vmax = SP._uv_bbox(sub)
-    k2 = min((ax1 - ax0) / max(1e-6, umax - umin),
-             (ay1 - ay0) / max(1e-6, vmax - vmin)) * 0.92
-    ax2 = SP.Axo(k=k2, zk=0.95,
-                 ox=ax0 - k2 * umin + ((ax1 - ax0) - k2 * (umax - umin)) * 0.5,
-                 oy=ay0 - k2 * vmin + ((ay1 - ay0) - k2 * (vmax - vmin)) * 0.5)
-    zdraw.paint(cv, faces, ax2, depth_w=(0.62, 0.62, 0.48))
-    cv.text((ax0 + ax1) // 2, ay1 + int(26 * ts), '轴测', f_l, SP.INK3, anchor='mt')
+    if not a.no_axo:
+        ax0, ax1 = int(W * 0.70), W - int(90 * ts)
+        ay0, ay1 = int(H * 0.30), int(H * 0.74)
+        umin, vmin, umax, vmax = SP._uv_bbox(sub)
+        k2 = min((ax1 - ax0) / max(1e-6, umax - umin),
+                 (ay1 - ay0) / max(1e-6, vmax - vmin)) * 0.92
+        ax2 = SP.Axo(k=k2, zk=0.95,
+                     ox=ax0 - k2 * umin + ((ax1 - ax0) - k2 * (umax - umin)) * 0.5,
+                     oy=ay0 - k2 * vmin + ((ay1 - ay0) - k2 * (vmax - vmin)) * 0.5)
+        zdraw.paint(cv, faces, ax2, depth_w=(0.62, 0.62, 0.48))
+        cv.text((ax0 + ax1) // 2, ay1 + int(26 * ts), '轴测', f_l, SP.INK3, anchor='mt')
 
     # ── 剖切端面：沿檐面的构件（泥道栱/柱头枋/牛脊枋/橑檐枋）被剖到，端面打 45° 剖面线
     _cut_members = ('泥道栱', '柱头枋', '牛脊枋', '橑檐枋')

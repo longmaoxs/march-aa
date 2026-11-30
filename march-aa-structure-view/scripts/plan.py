@@ -170,7 +170,8 @@ def main():
     if not a.no_header and not a.sheet:
         dr.text((40,26),'%s　结构平面' % (job.get('title','')), font=fT, fill=INK)
     if not a.sheet:
-        dr.text((40,84),'剖切标高 %.2f m（台基顶 + %.2f m）· 向 −z 看 · 单位 m' % (H,a.at), font=fXS, fill=INK2)
+        if True:
+            pass   # sheet 模式下这行由页脚 notes 统一给，不在这里重复
     gy=Hh+top+16
     if a.sheet:
         import pagekit as PK

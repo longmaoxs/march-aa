@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""铺作页（1800×2400 正稿）：页眉 + 侧样大图（材分° 尺寸）+ 注记 + 比例尺 + logo。
+
+侧样本身由 make_puzuo_sheet.py 画（同一几何、同一材分° 标定），这里只做页面合成。
+用法：
+  python scripts/make_puzuo_page.py --json assets/samples/nanchansi.json --pick '斗拱[5]' --out out/puzuo_page.png
+"""
+import argparse, json, os, subprocess, sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import structure_plate as SP
+
+W, H = 1800, 2400
+HERE = Path(__file__).resolve().parent
+
+ap = argparse.ArgumentParser()
+ap.add_argument('--json', required=True)
+ap.add_argument('--out', required=True)
+ap.add_argument('--pick', default='斗拱[5]')
+ap.add_argument('--title', default='南禅寺大殿 · 唐')
+ap.add_argument('--sub', default='柱头铺作 · 五铺作双抄偷心造 · 材厚 10 分°（二等材）')
+a = ap.parse_args()
+
+job = json.load(open(a.json, encoding='utf-8'))
+SP.load_theme(SP.theme_path(job.get('theme', 'default')))
+P = job.get('params') or {}
+col_h = float(P.get('col_h', 3.9))
+bh = float(P.get('bracket_h', 0.402)) * col_h
+F = bh / 95.0
+
+body = '/tmp/_puzuo_body.png'
+subprocess.run([sys.executable, str(HERE / 'make_puzuo_sheet.py'),
+                '--json', a.json, '--pick', a.pick, '--size', '2400x1560',
+                '--no-header', '--no-axo', '--out', body], check=True)
+
+img = Image.new('RGB', (W, H), SP.PAPER)
+dr = ImageDraw.Draw(img)
+ink, ink2, ink3, acc = SP.INK, SP.INK2, SP.INK3, SP.ACCENT
+def ft(kind, size):
+    # SP.font() 会按超采样倍数放大；合成页是 1× 画布，必须用原始 truetype
+    return ImageFont.truetype(str(SP._pick_font(kind)), int(size))
+
+
+f_t = ft('kai', 118); f_s = ft('hei', 46)
+f_l = ft('hei', 34); f_n = ft('num', 32); f_x = ft('hei', 27)
+
+# ── 页眉
+dr.rectangle([40, 86, 48, 190], fill=acc)
+dr.text((86, 74), a.title, font=f_t, fill=ink)
+dr.text((86, 200), a.sub, font=f_s, fill=ink2)
+
+# ── 主体：侧样（裁掉原图的空白与脚注，只取图面）
+b = Image.open(body).convert('RGB')
+bw, bh_px = b.size
+# 固定取景：底图左侧 4%–74%、纵向 12%–70%（= 侧样 + 材分° 尺寸 + 标注列）
+crop = b.crop((int(bw * 0.04), int(bh_px * 0.12), int(bw * 0.74), int(bh_px * 0.70)))
+# 按「高度优先」放大：铺作是竖高的图，先给高度预算，再受页宽约束
+_ratio_px = 1560 / float(crop.width)          # 宽度驱动：铺作侧样本身不宽，标注列在主图右侧
+crop = crop.resize((int(crop.width * _ratio_px), int(crop.height * _ratio_px)), Image.LANCZOS)
+img.paste(crop, (150, 300))
+by = 300 + crop.height
+
+# ── 注记
+notes = ['单位 m　·　铺作总高 95 分° = %.2f m　·　材厚 10 分° = %.0f mm　·　1 分° = %.1f mm'
+         % (bh, bh / 95.0 * 10 * 1000, F * 1000),
+         '双抄偷心造：跳头不放横栱；正心泥道栱上叠两层柱头枋，其上驼峰、皿板、散斗托牛脊枋。',
+         '第一跳出 27 分°、第二跳 20 分°；第二跳华栱由四椽栿尾伸出檐外砍成。']
+ny = max(by + 60, 1880)
+for i, t in enumerate(notes):
+    dr.text((150, ny + i * 38), t, font=f_x, fill=ink2)
+
+# ── 比例尺（按底图 0.5 m 度量：底图 2400 宽时 0.5 m 的像素长 × 缩放比）
+sy = H - 132
+_px_per_m = crop.height / (95 * F)     # 页面上 1 m 的像素（按铺作总高 95 分° 反算）
+L = _px_per_m * 0.5
+dr.line([(100, sy), (100 + L, sy)], fill=ink, width=3)
+for xx in (100, 100 + L):
+    dr.line([(xx, sy - 9), (xx, sy + 9)], fill=ink, width=3)
+dr.text((100, sy + 14), '0', font=f_n, fill=ink3)
+dr.text((100 + L - 40, sy + 14), '0.5 m', font=f_n, fill=ink3)
+
+# ── logo + 比例
+mk = Image.open(HERE.parent / 'assets/brand/mark.png').convert('RGBA')
+sw = 96
+mk = mk.resize((sw, int(mk.height * sw / mk.width)), Image.LANCZOS)
+img.paste(mk, (W - 100 - mk.width, H - 210), mk)
+dr.text((W - 100 - mk.width - 16, H - 196), 'march-aa', font=f_n, fill=ink2, anchor='rt')
+dr.text((W - 100 - mk.width - 16, H - 154), '古建构造关系轴测 · structure view',
+        font=f_x, fill=ink3, anchor='rt')
+_mm_per_m = (bh / (95 * F)) and 0
+_g = (crop.height / (95 * F)) if (95 * F) else 0     # 页面上 1 m 的像素
+_ratio = 1000.0 / (_g / (300 / 25.4))               # 300 dpi 出图时的比例
+dr.text((W - 100, H - 262), '比例 约 1 : %.0f（按 300 dpi 出图）' % _ratio, font=f_x, fill=ink3, anchor='rt')
+
+img.save(a.out)
+print('saved:', a.out, (W, H), 'F=%.2f mm/分°' % (F * 1000))
