@@ -42,6 +42,8 @@ def callouts(sheet, dr, W, items, gap_min=64, xr=None, fs=None):
         dr.line([(px,py),(mid,y)], fill=LEAD, width=2)
         dr.line([(mid,y),(x_tail,y)], fill=LEAD, width=2)
         dr.ellipse([px-6,py-6,px+6,py+6], fill=ACCENT)
+        _w = dr.textlength(txt, font=_f); _h = _f.size + 14
+        dr.rectangle([x_right-_w-10, y-_h/2, x_right+8, y+_h/2], fill=PAPER)
         dr.text((x_right, y), txt, font=_f, fill=INK, anchor='rm')
 
 def scalebar(dr, x, y, k, meters=2.0, label='m', col=INK, fs=None):
