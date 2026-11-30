@@ -2917,8 +2917,21 @@ def build_dian(p):
         _prev = _PART[0]; part('梁架')
         for _sx in (-1, 1):
             for _sy in (-1, 1):
-                _p0 = (_sx * hw, _sy * hd, z1 + 72 * _F3)
-                _p1 = (_sx * (hw + _ex3), _sy * (hd + _pr3), z1 + 6 * _F3)
+                # 角梁要沿屋面的戗脊（hip）走：外端落在檐角（与屋面同高 z1），
+                # 内端顺坡升到山花底。原来写成「角柱 72 分° → 檐角 6 分°」，
+                # 两端都浮在屋面上方 0.1~1.2 m，看着就是一根悬空的斜木。
+                _ss = float(p.get('shoushan', 2.8))
+                _P_ = float(p.get('juzhe', 1.0))
+                _sh_ = 0.55
+                _t1_ = _sh_ ** (1.0 / _P_) if _P_ > 0 else _sh_
+                _ey_ = hd + _pr3
+                _BG_ = _ey_ * (1.0 - _t1_)
+                _xg_ = max(0.4, hw - _ss)
+                _ridge_ = z1 + (hd + _pr3) * float(p.get('pitch', 0.56))
+                _zzb = z1 + (_ridge_ - z1) * _sh_
+                _lift3 = float(p.get('eave_lift', 0.55)) * ph   # 檐角起翘的高度
+                _p0 = (_sx * (hw + _ex3), _sy * _ey_, z1 + _lift3 + 0.02)
+                _p1 = (_sx * _xg_, _sy * _BG_, _zzb)
                 _dx, _dy, _dz = (_p1[0] - _p0[0], _p1[1] - _p0[1], _p1[2] - _p0[2])
                 _Lxy = ( _dx ** 2 + _dy ** 2) ** 0.5
                 if _Lxy > 0.05:
