@@ -25,6 +25,7 @@ def main():
     ap.add_argument('--view',default='front',choices=['front','side'])
     ap.add_argument('--px',type=float,default=130.0)
     ap.add_argument('--only',default=None,help='只画某个 part，看隔离图')
+    ap.add_argument('--no-header',action='store_true',help='不画图名/注记（拼版用）')
     a=ap.parse_args()
     job=json.load(open(a.json,encoding='utf-8')); p=dict(job.get('params') or {})
     model=SP.build_model(dict(job,pick=None)); faces=model['faces']
@@ -102,11 +103,13 @@ def main():
     dline(u0-0.55, 0.0, ph, '台基 %.2f'%ph)
     dline(u0-1.30, ph, ph+colh, '柱高 %.2f'%colh)
     dline(u0-2.35, 0.0, zmax, '通高 %.2f'%zmax)
-    dr.text((40,26),'%s　%s' % (job.get('title',''), '正立面' if a.view=='front' else '侧立面'), font=fT, fill=INK)
-    dr.text((40,84),('向 −y 看' if a.view=='front' else '向 −x 看') + ' · 正投影 · 单位 m', font=fS, fill=INK2)
-    dr.text((40,Hh+top+30),'面阔 %.2f m · 进深 %.2f m · 通高 %.2f m' % (
+    if not a.no_header:
+        dr.text((40,26),'%s　%s' % (job.get('title',''), '正立面' if a.view=='front' else '侧立面'), font=fT, fill=INK)
+        dr.text((40,84),('向 −y 看' if a.view=='front' else '向 −x 看') + ' · 正投影 · 单位 m', font=fS, fill=INK2)
+    if not a.no_header:
+        dr.text((40,Hh+top+30),'面阔 %.2f m · 进深 %.2f m · 通高 %.2f m' % (
         float(p.get('bays',3))*float(p.get('bay',4.0)),
-        float(p.get('depth_bays',3))*float(p.get('bayd',3.3)), zmax), font=fS, fill=INK2)
+            float(p.get('depth_bays',3))*float(p.get('bayd',3.3)), zmax), font=fS, fill=INK2)
     sheet.save(a.out); print('saved',a.out,sheet.size)
 
 

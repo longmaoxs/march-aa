@@ -48,6 +48,7 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--json',required=True); ap.add_argument('--out',required=True)
     ap.add_argument('--at',type=float,default=1.1); ap.add_argument('--px',type=float,default=150.0)
+    ap.add_argument('--no-header',action='store_true',help='不画标题/图例/数据行（拼版用）')
     a=ap.parse_args()
 
     job=json.load(open(a.json,encoding='utf-8')); p=dict(job.get('params') or {})
@@ -155,9 +156,12 @@ def main():
         _dash(dr,[P(ex0,ey0),P(ex1,ey0),P(ex1,ey1),P(ex0,ey1),P(ex0,ey0)],INK3,2,on=14,off=9)
 
     # 标题 / 图例 / 数据条
-    dr.text((40,26),'%s　结构平面' % (job.get('title','')), font=fT, fill=INK)
+    if not a.no_header:
+        dr.text((40,26),'%s　结构平面' % (job.get('title','')), font=fT, fill=INK)
     dr.text((40,84),'剖切标高 %.2f m（台基顶 + %.2f m）· 向 −z 看 · 单位 m' % (H,a.at), font=fXS, fill=INK2)
     gy=Hh+top+16
+    if a.no_header:
+        sheet.save(a.out); print('saved',a.out,sheet.size); return
     dr.text((40,gy),'实心圆＝柱（结构）　细线＝墙（围护）　方框＝斗栱落点（朱色＝转角）　虚线＝檐口投影　A—A＝横剖位置',
             font=fXS, fill=INK2)
     counts=model.get('counts') or {}
