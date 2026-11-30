@@ -29,14 +29,23 @@ col_h = float(P.get('col_h', 3.9))
 bh = float(P.get('bracket_h', 0.402)) * col_h
 F = bh / 95.0
 
-body = '/tmp/_puzuo_body.png'
-# 主图：走 structure_plate 的透明画法（同一套面/线三档：可见轮廓实线、被遮构件虚线、面半透明）
-subprocess.run([sys.executable, str(HERE / 'structure_plate.py'),
-                '--json', a.json, '--pick', a.pick, '--ratio', '3:4',
-                '--out', body], check=True)
+# 主图：X 光式线稿（白底、实线、半透明面）
+# —— 透明风格在这里的落地方式：面只用极淡填充给体量，所有棱线一律实线画出，
+#    不画虚线、不做遮挡剔除，因此「结构透得过去、也不会有断线」。
+job['pick'] = a.pick
+model = SP.build_model(job)
+ids = SP.KEEP[0] or set()
+faces = [f for f in model['faces'] if SP._fs(f)[2].get('id') in ids]
+if not faces:
+    raise SystemExit('没抽到构件：%s' % a.pick)
+
+C, SN, ZK = 0.866, 0.5, 0.95
+_uv = [((q[0] - q[1]) * C, (q[0] + q[1]) * SN - q[2] * ZK) for f in faces for q in SP._fs(f)[0]]
+umin = min(u for u, v in _uv); umax = max(u for u, v in _uv)
+vmin = min(v for u, v in _uv); vmax = max(v for u, v in _uv)
 
 img = Image.new('RGB', (W, H), SP.PAPER)
-dr = ImageDraw.Draw(img)
+dr = ImageDraw.Draw(img, 'RGBA')
 ink, ink2, ink3, acc = SP.INK, SP.INK2, SP.INK3, SP.ACCENT
 
 
@@ -52,29 +61,44 @@ dr.rectangle([40, 86, 48, 190], fill=acc)
 dr.text((86, 74), a.title, font=f_t, fill=ink)
 dr.text((86, 200), a.sub, font=f_s, fill=ink2)
 
-# ── 主图：裁掉底图自带页眉/页脚，只取图面，放大到页宽
-b = Image.open(body).convert('RGB')
-bw, bh_px = b.size
-crop = b.crop((int(bw * 0.03), int(bh_px * 0.190), int(bw * 0.80), int(bh_px * 0.862)))
-tw = 1560
-_ratio_px = tw / float(crop.width)
-crop = crop.resize((tw, int(crop.height * _ratio_px)), Image.LANCZOS)
-img.paste(crop, (60, 296))
-by = 300 + crop.height
+BX, BY, BW, BH = 60, 286, 1500, 1560        # 主图区域
+k = min(BW / (umax - umin), BH / (vmax - vmin)) * 0.94
+ox = BX + (BW - k * (umax - umin)) / 2 - k * umin
+oy = BY + (BH - k * (vmax - vmin)) / 2 - k * vmin
+
+
+def P(p):
+    u = (p[0] - p[1]) * C
+    v = (p[0] + p[1]) * SN - p[2] * ZK
+    return (ox + k * u, oy + k * v)
+
+
+# 远→近排序，近的后画（线压线更清楚），面只给极淡底
+def depth(p):
+    return p[0] * 0.62 + p[1] * 0.62 - p[2] * 0.48
+
+
+fs_sorted = sorted(faces, key=lambda f: sum(depth(p) for p in SP._fs(f)[0]) / 4.0)
+for f in fs_sorted:
+    q, kind, meta = SP._fs(f)
+    pts = [P(pp) for pp in q]
+    dr.polygon(pts, fill=(210, 196, 178, 24))
+    w = 2 if kind == 'body' else 1
+    dr.line(pts + [pts[0]], fill=(38, 42, 46, 240), width=w)
 
 # ── 注记
-notes = ['▍可见轮廓　--- 被遮构件　—— 瓦垄／棂条　（半透明面：越靠前越淡，被遮构件降为虚线）',
+notes = ['▍可见轮廓　·　面为半透明薄纱，所有棱线一律实线画出（不遮挡、不画虚线，结构可穿透阅读）',
          '单位 m　·　铺作总高 95 分° = %.2f m　·　材厚 10 分° = %.0f mm　·　1 分° = %.1f mm'
          % (bh, bh / 95.0 * 10 * 1000, F * 1000),
          '双抄偷心造：跳头不放横栱；正心泥道栱上叠两层柱头枋，其上驼峰、皿板、散斗托牛脊枋。',
          '第一跳出 27 分°、第二跳 20 分°；第二跳华栱由四椽栿尾伸出檐外砍成；偷心造，跳头不放横栱。']
-ny = 2040
+ny = 1960
 for i, t in enumerate(notes):
     dr.text((70, ny + i * 40), t, font=f_x, fill=ink2)
 
 # ── 比例尺（按底图 0.5 m 度量：底图 2400 宽时 0.5 m 的像素长 × 缩放比）
 sy = H - 118
-_px_per_m = crop.height / (95 * F)     # 页面上 1 m 的像素（按铺作总高 95 分° 反算）
+_px_per_m = k * (BH / (vmax - vmin)) / (95 * F) * 95 * F / 95 / F if False else k  # 页面上 1 m 的像素
 L = _px_per_m * 0.5
 dr.line([(70, sy), (70 + L, sy)], fill=ink, width=3)
 for xx in (70, 70 + L):
@@ -91,7 +115,7 @@ dr.text((W - 90 - mk.width - 16, H - 186), 'march-aa', font=f_n, fill=ink2, anch
 dr.text((W - 90 - mk.width - 16, H - 144), '古建构造关系轴测 · structure view',
         font=f_x, fill=ink3, anchor='rt')
 _mm_per_m = (bh / (95 * F)) and 0
-_g = (crop.height / (95 * F)) if (95 * F) else 0     # 页面上 1 m 的像素
+_g = k   # 页面上 1 m 的像素（Axo 的 k）
 _ratio = 1000.0 / (_g / (300 / 25.4))               # 300 dpi 出图时的比例
 dr.text((70, 2200), '比例 约 1 : %.0f（按 300 dpi 出图）' % _ratio, font=f_x, fill=ink3)
 
