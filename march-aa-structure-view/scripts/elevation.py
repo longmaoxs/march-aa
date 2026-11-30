@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""立面图：正投影正立面 / 侧立面（不剖切，看外轮廓与门窗斗栱）。
+
+    python scripts/elevation.py --json assets/samples/nanchansi.json --out out/elev.png --view front
+        --view front   正立面（向 −y 看）
+        --view side    侧立面（向 −x 看，图上从左往右 = +y）
+
+画法：按视线方向做画家算法（远的先画），面填浅色、描墨线；
+屋面只描轮廓不填（否则整片糊掉），台基/墙/门窗/斗栱按层填色。
+"""
+import argparse, json, math, sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import structure_plate as SP
+
+PAPER=(250,249,246); INK=(32,36,40); INK2=(86,92,98); INK3=(158,162,166); ACCENT=(168,62,48)
+FILL={'body':(232,224,208),'mass':(224,214,196),'screen':(243,238,228),
+      'accent':(228,206,198),'fill':(238,233,223)}
+
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--json',required=True); ap.add_argument('--out',required=True)
+    ap.add_argument('--view',default='front',choices=['front','side'])
+    ap.add_argument('--px',type=float,default=130.0)
+    a=ap.parse_args()
+    job=json.load(open(a.json,encoding='utf-8')); p=dict(job.get('params') or {})
+    model=SP.build_model(dict(job,pick=None)); faces=model['faces']
+
+    if a.view=='front':
+        def PU(q): return q[0]
+        def PV(q): return -q[2]
+        def PD(q): return q[1]       # 越大越远
+    else:
+        def PU(q): return q[1]
+        def PV(q): return -q[2]
+        def PD(q): return q[0]
+
+    us=[]; vs=[]
+    for f in faces:
+        q,_,_=SP._fs(f)
+        if not q: continue
+        for pt in q:
+            us.append(PU(pt)); vs.append(PV(pt))
+    u0,u1=min(us),max(us); v0,v1=min(vs),max(vs)
+    m=0.9; k=a.px
+    x0,x1=u0-2.9,u1+0.7; y0,y1=v0-(m+1.2),v1+m   # 左侧留尺寸链
+    W=int((x1-x0)*k); Hh=int((y1-y0)*k)
+    top=110; bot=210
+    sheet=Image.new('RGB',(W,Hh+top+bot),PAPER); dr=ImageDraw.Draw(sheet)
+    def P(u,v): return (k*(u-x0), top+k*(v-v0))
+
+    order=sorted(faces, key=lambda f: -max(PD(pt) for pt in SP._fs(f)[0]))
+    for f in order:
+        q,kind,meta=SP._fs(f)
+        if not q: continue
+        part=meta.get('part')
+        poly=[P(PU(pt),PV(pt)) for pt in q]
+        if part in ('屋面','歇山屋面','四坡屋面','正脊'):
+            dr.polygon(poly, fill=FILL['accent'], outline=None)
+        else:
+            dr.polygon(poly, fill=FILL.get(kind,(238,233,223)), outline=None)
+    # 轮廓：只描外轮廓（同类合并效果有限，直接细描全部边）
+    for f in order:
+        q,kind,meta=SP._fs(f)
+        if not q: continue
+        poly=[P(PU(pt),PV(pt)) for pt in q]
+        w=2 if meta.get('part') in ('屋面','歇山屋面','四坡屋面','正脊','台基') else 1
+        dr.line(poly+[poly[0]], fill=INK, width=w)
+
+    # 尺寸：柱高 / 通高
+    ph=float(p.get('plat_h',1.0)); colh=float(p.get('col_h',4.0))
+    zmax=max(pt[2] for f in faces for pt in SP._fs(f)[0])
+    def dline(u, z0, z1, text):
+        px= P(u, -z0)[0]; py0=P(u,-z0)[1]; py1=P(u,-z1)[1]
+        dr.line([(px,py0),(px,py1)],fill=INK2,width=2)
+        for yy in (py0,py1):
+            dr.line([(px-8,yy),(px+8,yy)],fill=INK2,width=2)
+        dr.text((px+16,(py0+py1)/2-12),text,font=fS,fill=INK2)
+
+    try:
+        fT=ImageFont.truetype('assets/fonts/LXGWWenKai-Regular.ttf',44); fS=ImageFont.truetype('assets/fonts/LXGWWenKai-Regular.ttf',24)
+    except Exception:
+        fT=ImageFont.load_default(); fS=fT
+    dline(u0-0.55, 0.0, ph, '台基 %.2f'%ph)
+    dline(u0-1.30, ph, ph+colh, '柱高 %.2f'%colh)
+    dline(u0-2.35, 0.0, zmax, '通高 %.2f'%zmax)
+    dr.text((40,26),'%s　%s' % (job.get('title',''), '正立面' if a.view=='front' else '侧立面'), font=fT, fill=INK)
+    dr.text((40,84),('向 −y 看' if a.view=='front' else '向 −x 看') + ' · 正投影 · 单位 m', font=fS, fill=INK2)
+    dr.text((40,Hh+top+30),'面阔 %.2f m · 进深 %.2f m · 通高 %.2f m' % (
+        float(p.get('bays',3))*float(p.get('bay',4.0)),
+        float(p.get('depth_bays',3))*float(p.get('bayd',3.3)), zmax), font=fS, fill=INK2)
+    sheet.save(a.out); print('saved',a.out,sheet.size)
+
+
+if __name__=='__main__': main()
