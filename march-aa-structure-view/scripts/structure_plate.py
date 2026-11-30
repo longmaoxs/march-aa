@@ -2353,7 +2353,8 @@ def _snap_visible(model, p, reach=3.2):
         return best
     return p
 
-def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None, z_base=None):
+def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None, z_base=None,
+                y_posts=None):
     """屋架：下弦 + 两斜撑 + 脊瓜柱（任意 x 位置的排架）。
 
     apex_of(x) 给该榀的脊高：庑殿两山面那两榀不到脊，要收到撒头面上；
@@ -2369,7 +2370,8 @@ def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None, z_base=
         out += _beam3((x, 0, z0), (x, 0, zt), bw * 0.8, kind)        # 脊瓜柱
         if z_base is not None and z_base < z0 - 1e-6:
             # 下弦到栿顶之间的瓜柱：不做就悬空（栿在斗栱 51–72 分°，屋架在 95 分° 之上）
-            for _yy in (-yh, 0.0, yh):
+            # 瓜柱必须落在有栿的位置：檐柱线 ±hd（不是屋面出挑的 ±yh），否则悬空
+            for _yy in (y_posts if y_posts else (-yh, 0.0, yh)):
                 out += _beam3((x, _yy, z_base), (x, _yy, z0), bw * 0.7, kind)
     _PART[0] = _prev
     return out
@@ -3062,7 +3064,8 @@ def build_dian(p):
         _ztop_beam = None
         if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
             _ztop_beam = z1 - bh + 72 * (bh / (95.0 if bk == 'caifen' else 116.0))
-        f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex, z_base=_ztop_beam)
+        f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex, z_base=_ztop_beam,
+                             y_posts=(hd, 0.0, -hd))
     cal.append({'at': (xs[1] + (xs[2]-xs[1])*0.5, -hd * 0.42, z1 - 1.35), 'label': '梁架'})
 
     # 传力链：从构件拓扑自动推（不再手写坐标）；推不出来再退回固定链
