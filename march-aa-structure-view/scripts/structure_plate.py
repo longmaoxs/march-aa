@@ -2738,6 +2738,10 @@ def build_dian(p):
     dz0, dz1 = ph + 0.10, zt - 0.45
     f.append(_F(((dx0, yf, dz0), (dx1, yf, dz0), (dx1, yf, dz1), (dx0, yf, dz1)),
                 'mass', alpha=232, edge=1.2, edge_color=INK, fill=(126, 112, 104)))
+    _dfw = 0.09
+    for (ax0, az0, ax1, az1) in ((dx0 - _dfw, dz0, dx0, dz1), (dx1, dz0, dx1 + _dfw, dz1),
+                                 (dx0 - _dfw, dz1, dx1 + _dfw, dz1 + _dfw)):
+        f += box(ax0, yf - 0.05, az0, ax1, yf + 0.06, az1, 'body')
     if str((p.get('components') or {}).get('door', 'plain')) == 'studs':
         for i in range(5):
             for j in range(5):
@@ -2790,9 +2794,18 @@ def build_dian(p):
                     ln.append((((xx, yf, zz), (xx, yf, wz1)), INK3, 0.9, None))
                     ln.append((((xx, yf, wz0), (xx, yf, zz)), INK3, 0.6, None))
             else:
+                # 直棂窗：棂条要做成细方料（实几何），只画线在立面上几乎看不见
+                _bw = 0.062
                 for k in range(1, 9):
                     xx = wx0 + (wx1 - wx0) * k / 9.0
-                    ln.append((((xx, yf, wz0 + 0.05), (xx, yf, wz1 - 0.05)), INK3, 0.8, None))
+                    f += box(xx - _bw / 2, yf - 0.035, wz0 + 0.03,
+                             xx + _bw / 2, yf + 0.045, wz1 - 0.03, 'body')
+                # 窗框：上下左右四根
+                _fw = 0.075
+                for (ax0, az0, ax1, az1) in (
+                        (wx0, wz0, wx1, wz0 + _fw), (wx0, wz1 - _fw, wx1, wz1),
+                        (wx0, wz0, wx0 + _fw, wz1), (wx1 - _fw, wz0, wx1, wz1)):
+                    f += box(ax0, yf - 0.045, az0, ax1, yf + 0.05, az1, 'body')
 
     if rl != 'none':
         f += railing([(-hw - _po + 0.18, -hd - _po + 0.18), (hw + _po - 0.18, -hd - _po + 0.18),
