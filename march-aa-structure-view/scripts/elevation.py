@@ -26,6 +26,8 @@ def main():
     ap.add_argument('--px',type=float,default=130.0)
     ap.add_argument('--only',default=None,help='只画某个 part，看隔离图')
     ap.add_argument('--no-header',action='store_true',help='不画图名/注记（拼版用）')
+    ap.add_argument('--sheet',action='store_true',help='出 1800×2400 正稿页（照剖面图的版式）')
+    ap.add_argument('--title',default=''); ap.add_argument('--sub',default='')
     a=ap.parse_args()
     job=json.load(open(a.json,encoding='utf-8')); p=dict(job.get('params') or {})
     model=SP.build_model(dict(job,pick=None)); faces=model['faces']
@@ -48,6 +50,55 @@ def main():
         for pt in q:
             us.append(PU(pt)); vs.append(PV(pt))
     u0,u1=min(us),max(us); v0,v1=min(vs),max(vs)
+    if a.sheet:
+        k=min((1800-70-430)/(u1-u0), (2400-330-230)/(v1-v0))
+        x0,x1=u0-0.35,u1+0.35; y0,y1=v0-1.0,v1+0.8
+        W,Hh2=1800,2400
+        _ch=k*(v1-v0)
+        top=max(200, int(200+(Hh2-200-260-_ch)*0.42))
+        sheet=Image.new('RGB',(W,Hh2),PAPER); dr=ImageDraw.Draw(sheet)
+        import pagekit as PK
+        def P(u,v): return (k*(u-x0), top+k*(v-v0))
+        _parts={}
+        _ROOF0=('屋面','歇山屋面','四坡屋面','正脊')
+        _ord=sorted(faces, key=lambda f:(SP._fs(f)[2].get('part') in _ROOF0,
+                                          -max(PD(pt) for pt in SP._fs(f)[0])))
+        for f in _ord:
+            q,kind,meta=SP._fs(f)
+            if not q: continue
+            partn=meta.get('part')
+            poly=[P(PU(pt),PV(pt)) for pt in q]
+            if partn in _ROOF0:
+                dr.polygon(poly, fill=FILL['accent'])
+            else:
+                dr.polygon(poly, fill=FILL.get(kind,(238,233,223)))
+            if partn=='台基':
+                _a=0.0
+                for i in range(len(q)):
+                    x1_,y1_=q[i][0],q[i][2]; x2_,y2_=q[(i+1)%len(q)][0],q[(i+1)%len(q)][2]
+                    _a+=x1_*y2_-x2_*y1_
+                if abs(_a)*0.5 < 1.2: continue
+            w=2 if partn in _ROOF0 else 1
+            dr.line(poly+[poly[0]], fill=INK, width=w)
+            # 记录每 part 的代表点（最靠右、竖向居中）
+            _us=[PU(pt) for pt in q]; _vs=[PV(pt) for pt in q]
+            if partn:
+                _pt=(max(_us), (max(_vs)+min(_vs))/2)
+                _cur=_parts.get(partn)
+                if _cur is None or _pt[0]>_cur[0]: _parts[partn]=_pt
+        PK.header(dr, W, a.title or job.get('title',''), a.sub)
+        LAB=[('屋面','屋面'),('正脊','正脊·鸱尾'),('斗拱','斗栱'),('额枋','额枋'),
+             ('柱身','檐柱'),('门窗','直棂窗·板门'),('台基','台基·踏道')]
+        items=[]
+        for pn,txt in LAB:
+            if pn in _parts:
+                u,v=_parts[pn]
+                items.append((*P(u,v), txt))
+        PK.callouts(sheet, dr, W, items, gap_min=54, xr=W-236)
+        PK.scalebar(dr, 70, 2400-190, k, 2.0)
+        PK.notes(dr, 70, 2400-330, ['单位 m', '正投影，未剖面；被遮构件不画' if a.view=='front' else '正投影，未剖面'])
+        PK.logo(sheet, dr, W, 2400, bottom=120)
+        sheet.save(a.out); print('saved',a.out,sheet.size); return
     m=0.9; k=a.px
     x0,x1=u0-2.9,u1+0.7; y0,y1=v0-(m+1.2),v1+m   # 左侧留尺寸链
     W=int((x1-x0)*k); Hh=int((y1-y0)*k)
