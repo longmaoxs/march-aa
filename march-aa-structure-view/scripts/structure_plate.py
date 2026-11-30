@@ -3716,7 +3716,13 @@ def _apply_focus(job, model):
             raise SystemExit('没有这个构件：%s（现有：%s）'
                              % (name, '、'.join(sorted(model['counts']))))
         if not 1 <= idx <= len(groups):
-            raise SystemExit('%s 只有 %d 个实例，取不到第 %d 个' % (name, len(groups), idx))
+            _lines = ['%s 共 %d 个实例（下标从 1 起，按中心 x→y 排）：' % (name, len(groups))]
+            for _i, _g in enumerate(groups, 1):
+                _xs = [p[0] for _j in _g for p in _fs(model['faces'][_j])[0]]
+                _ys = [p[1] for _j in _g for p in _fs(model['faces'][_j])[0]]
+                _lines.append('  %s[%d]  中心 (%.2f, %.2f)' %
+                              (name, _i, sum(_xs) / len(_xs), sum(_ys) / len(_ys)))
+            raise SystemExit('\n'.join(_lines))
         KEEP[0] = {SP_id for i in groups[idx - 1]
                    for SP_id in [(_fs(model['faces'][i])[2].get('id'))] if SP_id}
         model['pick_info'] = (name, idx, len(groups), len(groups[idx - 1]))
@@ -4239,6 +4245,8 @@ def main(argv=None):
     ap.add_argument('--counts', action='store_true', help='打印构件计数（A4）')
     ap.add_argument('--focus', default=None, help='只高亮这一类构件（A3），如 斗拱')
     ap.add_argument('--pick', default=None, help='只画一个实例（A2），如 斗拱[3]')
+    ap.add_argument('--list-instances', action='store_true',
+                    help='按 --pick 的口径列出每个构件的实例下标与中心，便于挑转角')
     ap.add_argument('--view', default=None, choices=['axo', 'front'],
                     help='视角：axo 轴测 / front 正立面（构件大样用立面最好读）')
     ap.add_argument('--opaque', action='store_true',
@@ -4256,6 +4264,8 @@ def main(argv=None):
         job['focus'] = args.focus
     if getattr(args, 'pick', None):
         job['pick'] = args.pick
+    if getattr(args, 'list_instances', False):
+        job['list_instances'] = True
         job.setdefault('solidK', 3.2)      # 单件视图：面加深，别读成线框
     job['focusGhost'] = float(getattr(args, 'ghost', 0.0) or 0.0)
     if getattr(args, 'opaque', False):
