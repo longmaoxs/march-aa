@@ -845,7 +845,7 @@ FEN_TOTAL = 95.0     # 栌斗底皮 → 橑檐槫上皮 = 95 分°（南禅寺�
 MEMBER = [None]      # 当前在画哪个构件（写进 meta['member']，供大样图编号用）
 
 
-def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None):
+def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None, ring=False):
     """按《营造法式》材分°建造的铺作：南禅寺大殿柱头 = **五铺作双抄偷心造**。
 
     材厚 10 分°、单材广 15 分°、足材广 21 分°；栌斗 32×20 分°（耳 8/平 4/欹 8）；
@@ -928,20 +928,22 @@ def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None):
                    7 * F if _ly_ else 8 * F, 10 * F, kind,
                    ear=4 / 10.0, ping=2 / 10.0, cont=4 / 10.0, taper=0.66,
                    hy=8 * F if _ly_ else 7 * F)
-        _mk('橑檐枋')
-        # 橑檐槫（替木）：长 96 分°、径 13 分° —— 顶落在 95 分°，正好是「栌斗底皮至橑檐槫上皮」
-        o += _arm(x + vx * (r2_out - 6 * F), y + vy * (r2_out - 6 * F), tx, ty,
-                  96 * F, MAT, Z(82), 13 * F, kind)
-        # 正心柱头枋两层（叠在泥道栱上）
-        _mk('柱头枋')
-        o += _arm(x, y, tx, ty, 96 * F, MAT, Z(35), DAN, kind)
-        o += _arm(x, y, tx, ty, 96 * F, MAT, Z(50), DAN, kind)
+        # 橑檐槫（替木）：长 96 分°、径 13 分° —— 顶落在 95 分°
+        # ring=True 时这些沿檐通长的构件由 build_dian 整圈画（不再是每朵一截）
+        if not ring:
+            _mk('橑檐枋')
+            o += _arm(x + vx * (r2_out - 6 * F), y + vy * (r2_out - 6 * F), tx, ty,
+                      96 * F, MAT, Z(82), 13 * F, kind)
+            _mk('柱头枋')
+            o += _arm(x, y, tx, ty, 96 * F, MAT, Z(35), DAN, kind)
+            o += _arm(x, y, tx, ty, 96 * F, MAT, Z(50), DAN, kind)
         # 第二层柱头枋上的小驼峰 + 皿板 + 散斗 → 牛脊枋
         _mk('驼峰·皿板')
         o += _dou3(x, y, Z(65), 7 * F, 8 * F, kind,
                    ear=3 / 8.0, ping=2 / 8.0, cont=3 / 8.0, taper=0.70)
-        _mk('牛脊枋')
-        o += _arm(x, y, tx, ty, 84 * F, MAT, Z(73), DAN, kind)
+        if not ring:
+            _mk('牛脊枋')
+            o += _arm(x, y, tx, ty, 84 * F, MAT, Z(73), DAN, kind)
         MEMBER[0] = None
         return o
 
@@ -2682,6 +2684,8 @@ def build_dian(p):
     zt = ph + colh
     xs = [-hw + 2 * hw * i / bays for i in range(bays + 1)]
     ring = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+    # 柱头枋/橑檐枋/牛脊枋：整幅图里通长画；抽取单件或大样时按"一朵"画（否则看不到端面）
+    _bring = bool(p.get('_bracket_ring', True))
     # 侧脚（柱头内倾）与生起（角柱升高）
     _lean = float(p.get('cejiao', 0.0)) * colh
     _rise = float(p.get('shengqi', 0.0))
@@ -2829,12 +2833,12 @@ def build_dian(p):
                 if bk == 'qipuzuo':
                     f += bracket_qipuzuo(bpts, z1, z1 + bh, mode='zt')
                 else:
-                    f += bracket_caifen(bpts, z1, z1 + bh, mode='zt',
+                    f += bracket_caifen(bpts, z1, z1 + bh, mode='zt', ring=_bring,
                                     fur_in=max(0.0, hd - max(0.0, hd - bayd * 0.5)))
                 _fj = bracket_qipuzuo if bk == 'qipuzuo' else bracket_caifen
                 for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
                     if bk == 'qipuzuo':
-                        f += _fj([(cx0, cy0)], z1, z1 + bh * 1.02, mode='zj')
+                        f += _fj([(cx0, cy0)], z1, z1 + bh * 1.02, mode='zj', ring=_bring)
                     else:
                         f += _fj([(cx0, cy0)], z1, z1 + bh * 1.02, mode='zj',
                                  fur_in=max(0.0, hd - max(0.0, hd - bayd * 0.5)))
@@ -2848,6 +2852,18 @@ def build_dian(p):
             f += beam_ring([(-hw - _pr, -hd - _pr), (hw + _pr, -hd - _pr),
                             (hw + _pr, hd + _pr), (-hw - _pr, hd + _pr)],
                            z1 + bh, z1 + bh + 0.20, 0.13)
+        # 柱头枋、橑檐枋、牛脊枋：沿整栋檐圈通长（不是每朵一截 96 分°）
+        if bk in ('caifen', 'qipuzuo') and bh > 1e-6 and _bring:
+            _F4 = bh / (95.0 if bk == 'caifen' else 116.0)
+            _prev4 = _PART[0]; part('斗拱')
+            MEMBER[0] = '柱头枋'
+            f += beam_ring(ring, z1 + 35 * _F4, z1 + 50 * _F4, 10 * _F4)
+            f += beam_ring(ring, z1 + 50 * _F4, z1 + 65 * _F4, 10 * _F4)
+            MEMBER[0] = '牛脊枋'
+            f += beam_ring([(x, -hd) for x in xs], z1 + 73 * _F4, z1 + 88 * _F4, 10 * _F4)
+            f += beam_ring([(x, hd) for x in xs], z1 + 73 * _F4, z1 + 88 * _F4, 10 * _F4)
+            MEMBER[0] = None
+            part(_prev4)
         cal.append({'at': (bay * 0.5, -hd, z1 + bh * 0.5), 'label': '斗拱（' + BRACKET_NAME.get(bk, '计心造') + '）'})
         z1 += bh
 
@@ -3608,7 +3624,11 @@ def build_model(job):
     """统一入口：清 id → 建模 → 补 graph / counts。"""
     reset_ids()
     fam = job['family']
-    model = BUILDERS[fam](job.get('params', {}))
+    _p = dict(job.get('params') or {})
+    # 抽取单件（--pick）时柱头枋按"一朵"画，否则整圈通长的枋会盖住端面
+    if job.get('pick'):
+        _p['_bracket_ring'] = False
+    model = BUILDERS[fam](_p)
     if 'graph' not in model:
         try:
             model['graph'] = graph_from_faces(model.get('faces', []))
