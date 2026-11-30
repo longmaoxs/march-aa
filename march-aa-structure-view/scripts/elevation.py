@@ -24,9 +24,12 @@ def main():
     ap.add_argument('--json',required=True); ap.add_argument('--out',required=True)
     ap.add_argument('--view',default='front',choices=['front','side'])
     ap.add_argument('--px',type=float,default=130.0)
+    ap.add_argument('--only',default=None,help='只画某个 part，看隔离图')
     a=ap.parse_args()
     job=json.load(open(a.json,encoding='utf-8')); p=dict(job.get('params') or {})
     model=SP.build_model(dict(job,pick=None)); faces=model['faces']
+    if a.only:
+        faces=[f for f in faces if SP._fs(f)[2].get('part')==a.only]
 
     if a.view=='front':
         def PU(q): return q[0]
@@ -51,7 +54,11 @@ def main():
     sheet=Image.new('RGB',(W,Hh+top+bot),PAPER); dr=ImageDraw.Draw(sheet)
     def P(u,v): return (k*(u-x0), top+k*(v-v0))
 
-    order=sorted(faces, key=lambda f: -max(PD(pt) for pt in SP._fs(f)[0]))
+    _ROOF=('屋面','歇山屋面','四坡屋面','正脊')
+    # 屋面必须最后画：正投影下角梁/梁架在屋面之下，若按深度排会把它们盖在屋面上，
+    # 看起来像一根斜木横在瓦面上（实测就是这么读错的）。制图习惯也是屋面遮住内部构件。
+    order=sorted(faces, key=lambda f: (SP._fs(f)[2].get('part') in _ROOF,
+                                       -max(PD(pt) for pt in SP._fs(f)[0])))
     for f in order:
         q,kind,meta=SP._fs(f)
         if not q: continue

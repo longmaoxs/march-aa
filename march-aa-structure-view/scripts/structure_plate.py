@@ -2915,7 +2915,9 @@ def build_dian(p):
     if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
         _F3 = bh / (95.0 if bk == 'caifen' else 116.0)
         _pr3 = float(p.get('eave_out', 0.19)) * bays * bay
-        _ex3 = float(p.get('eave_out_x', 0.55)) * bays * bay
+        # 檐角平面位置：必须与屋面同用 eave_out（eave_out_x 是竖向尺寸参数，
+        # 用到这里会让角梁外端跑到 ±12 m，屋面只有 ±8 m —— 两立面里那根斜木探出屋面就是这个
+        _ex3 = float(p.get('eave_out', 0.19)) * bays * bay
         _prev = _PART[0]; part('梁架')
         for _sx in (-1, 1):
             for _sy in (-1, 1):
@@ -2934,16 +2936,9 @@ def build_dian(p):
                 _lift3 = float(p.get('eave_lift', 0.55)) * ph   # 檐角起翘的高度
                 _p0 = (_sx * (hw + _ex3), _sy * _ey_, z1 + _lift3 + 0.02)
                 _p1 = (_sx * _xg_, _sy * _BG_, _zzb)
-                _dx, _dy, _dz = (_p1[0] - _p0[0], _p1[1] - _p0[1], _p1[2] - _p0[2])
-                _Lxy = ( _dx ** 2 + _dy ** 2) ** 0.5
-                if _Lxy > 0.05:
-                    _w = 15 * _F3
-                    _h = 12 * _F3
-                    # 一根斜梁：剖面在 (u,z) 平面里是斜四边形，不是若干水平短梁
-                    _prof = [(0.0, _p0[2]), (_Lxy, _p1[2]),
-                             (_Lxy, _p1[2] + _h), (0.0, _p0[2] + _h)]
-                    f += _slab((_p0[0], _p0[1]), (_dx / _Lxy, _dy / _Lxy),
-                               (-_dy / _Lxy, _dx / _Lxy), _prof, _w)
+                # 用直方梁画（_beam3 已被栿/枋验证过）；先前用 _slab 手搭剖面，
+                # 剖面法向与拉伸方向一错，梁体就会翻到屋面之外成为一根"悬空斜木"
+                f += _beam3(_p0, _p1, 15 * _F3, 'body')
         # 角替：转角处填在「角梁 ↔ 递角栿」夹缝里的三角垫木（唐构转角常见做法）
         # 剖面是直角三角形：长边贴着递角栿顶，短边贴着角梁底
         for _sx in (-1, 1):
