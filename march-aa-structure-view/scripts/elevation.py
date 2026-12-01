@@ -139,6 +139,18 @@ def main():
 
     # 尺寸：柱高 / 通高
     ph=float(p.get('plat_h',1.0)); colh=float(p.get('col_h',4.0))
+    # 线稿（门窗棂条、瓦垄、封边等）单独在 model['lines'] 里，必须在所有面之后画，
+    # 否则会被墙/台基的填充盖掉 —— 立面里"看不到门窗"就是这个原因
+    for _ln in (model.get('lines') or []):
+        try:
+            (_p0, _p1, _col, _w), _meta = _ln
+        except Exception:
+            continue
+        if a.only and (_meta.get('part') or '') != a.only:
+            continue
+        _u0, _v0 = (a.view == 'front') and (_p0[0], -_p0[2]) or (-_p0[1], -_p0[2])
+        _u1, _v1 = (a.view == 'front') and (_p1[0], -_p1[2]) or (-_p1[1], -p1[2])
+        dr.line([P(_u0, _v0), P(_u1, _v1)], fill=(88, 92, 96), width=max(1, int(round(k * 0.012))))
     zmax=max(pt[2] for f in faces for pt in SP._fs(f)[0])
     def dline(u, z0, z1, text):
         px= P(u, -z0)[0]; py0=P(u,-z0)[1]; py1=P(u,-z1)[1]

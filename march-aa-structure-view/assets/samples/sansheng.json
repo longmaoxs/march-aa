@@ -32,12 +32,13 @@
     },
     "inner_cols": "jianzhu",
     "bujian": true,
-    "bracket_proj": 0.56,
+    "bracket_proj": 0.72,
     "chong_gong": true,
     "xiegong_bays": [
       1,
       3
-    ]
+    ],
+    "truss": "layered"
   },
   "view": "axo",
   "z_ratio": 0.82,

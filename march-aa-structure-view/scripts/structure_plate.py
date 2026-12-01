@@ -2417,6 +2417,38 @@ def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None, z_base=
     return out
 
 
+
+def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17):
+    """层叠梁架（减柱/移柱殿用）：六椽栿 → 蜀柱 → 四椽栿 → 蜀柱 → 平梁 → 脊瓜柱。
+
+    落地柱被减掉之后，跨度全靠这几层栿逐级缩短转递，剖面里能直接读出「哪根柱被减了」。
+    """
+    _prev = _PART[0]
+    part('梁架')
+    out = []
+    h6 = 0.55                                   # 六椽栿 截面高
+    h4 = 0.45
+    h2 = 0.38
+    for x in xs:
+        y6 = hd * 0.97                          # 六椽栿：前后檐柱之间
+        out += _beam3((x, -y6, z_tie), (x, y6, z_tie), bw, kind)
+        z4 = z_tie + h6 + 1.55
+        y4 = hd * 0.62                          # 四椽栿：缩到内两缝
+        out += _beam3((x, -y4, z4), (x, y4, z4), bw * 0.94, kind)
+        z2 = z4 + h4 + 1.35
+        y2 = hd * 0.30                          # 平梁：再缩
+        out += _beam3((x, -y2, z2), (x, y2, z2), bw * 0.88, kind)
+        for _y in (-y4 - 0.10, y4 + 0.10):      # 下层蜀柱
+            out += _beam3((x, _y, z_tie + h6), (x, _y, z4), bw * 0.62, kind)
+        for _y in (-y2 - 0.10, y2 + 0.10):      # 上层蜀柱
+            out += _beam3((x, _y, z4 + h4), (x, _y, z2), bw * 0.56, kind)
+        out += _beam3((x, 0.0, z2), (x, 0.0, ridge_z), bw * 0.52, kind)   # 脊瓜柱
+        for _y in (-y2, y2):                     # 叉手
+            out += _beam3((x, _y, z2), (x, 0.0, ridge_z - 0.35), bw * 0.40, kind)
+    _PART[0] = _prev
+    return out
+
+
 def _edge_cols(pts, cps=2):
     """沿多边形每条边均布柱子（含两端，去重）。"""
     out = []
@@ -2766,8 +2798,9 @@ def build_dian(p):
     if _inner == 'jianzhu':
         _yj = hd * 0.34
         for xi in (xs[1], xs[-2]):
-            f += _col(xi, _yj, 0.17)
-        cal.append({'at': (xs[1], _yj, ph + colh * 0.55), 'label': '金柱（减柱造）'})
+            for _sy in (-_yj, _yj):
+                f += _col(xi, _sy, 0.17)
+        cal.append({'at': (xs[1], _yj, ph + colh * 0.55), 'label': '金柱（减柱造，仅四根）'})
     _eh = float(p.get('efang_h', 0.32))
     f += efang_set(ring, zt, _eh, ab)
     wf, wl = wall_ring(ring, ph, zt, sill=0.52, step=0.30)
@@ -3136,7 +3169,10 @@ def build_dian(p):
         _ztop_beam = None
         if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
             _ztop_beam = z1 - bh + 72 * (bh / (95.0 if bk == 'caifen' else 116.0))
-        f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex, z_base=_ztop_beam,
+        if str(p.get('truss')) == 'layered':
+            f += beam_frame_layered(xs, hd, z1 - bh + 72 * (bh / 95.0) if bh > 1e-6 else z1, rr)
+        else:
+            f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex, z_base=_ztop_beam,
                              y_posts=(hd, 0.0, -hd))
     cal.append({'at': (xs[1] + (xs[2]-xs[1])*0.5, -hd * 0.42, z1 - 1.35), 'label': '梁架'})
 
