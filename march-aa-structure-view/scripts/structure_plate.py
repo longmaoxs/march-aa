@@ -1009,16 +1009,40 @@ def bracket_set(pts, z0, z1, proj=0.32, kind='body', style='jixin', mode='zt',
     TH = h * 0.13                      # 栱/昂的标准厚度
     Z = lambda f: z0 + h * f
 
-    if style == 'xiegong':                 # 斜拱：45° 斜出的两跳
+    if style == 'xiegong':
+        # 斜拱（金代做法）：正心泥道栱 + 慢栱，两跳华栱各带一对 60° 斜栱，
+        # 斜栱出跳比正出更长，跳头坐斗——远看就是「一朵花」。
         out = []
-        out += prism(cx, cy, 0.22, z0, Z(0.30), n=8, kind=kind)
-        for k in range(2):
-            zz = Z(0.36 + k * 0.30)
-            ln2 = proj * (0.55 - k * 0.12)
-            for sg in (-1.0, 1.0):
-                dx, dy = math.cos(math.pi / 4) * sg * ln2, math.sin(math.pi / 4) * sg * ln2
-                out += box(cx + dx - 0.06, cy + dy - 0.06, zz,
-                           cx + dx + 0.06, cy + dy + 0.06, zz + TH, kind)
+        TH2 = h * 0.13
+        for (x, y) in pts:
+            vx, vy = x - cx, y - cy
+            L = math.hypot(vx, vy) or 1.0
+            vx, vy = vx / L, vy / L                 # 出跳方向（朝檐外）
+            tx, ty = -vy, vx                        # 正心方向
+            # 栌斗
+            out += _dou3(x, y, z0, 0.17 * h, 0.20 * h, kind,
+                         ear=0.34, ping=0.30, cont=0.36, taper=0.68)
+            # 正心泥道栱 + 慢栱
+            out += _plank(x, y, tx, ty, 0.62 * h, 0.16 * h, Z(0.20), Z(0.20) + TH2, kind)
+            out += _plank(x, y, tx, ty, 0.78 * h, 0.16 * h, Z(0.20) + TH2, Z(0.20) + 2 * TH2, kind)
+            # 两跳：正出华栱 + 一对 60° 斜栱
+            reach = proj
+            for i in range(2):
+                zz = Z(0.20 + i * 0.30)
+                r = reach * (0.62 - 0.16 * i)
+                out += _plank(x + vx * r * 0.45, y + vy * r * 0.45, vx, vy,
+                              r * 0.9, 0.18 * h, zz, zz + TH2, kind)
+                out += _dou3(x + vx * r, y + vy * r, zz + TH2, 0.13 * h, 0.15 * h, kind,
+                             ear=0.34, ping=0.30, cont=0.36, taper=0.70)
+                for sg in (-1.0, 1.0):
+                    a = math.radians(60.0) * sg
+                    dx = vx * math.cos(a) - vy * math.sin(a)
+                    dy = vx * math.sin(a) + vy * math.cos(a)
+                    rr = r * 1.16
+                    out += _plank(x + dx * rr * 0.45, y + dy * rr * 0.45, dx, dy,
+                                  rr * 0.9, 0.17 * h, zz, zz + TH2, kind)
+                    out += _dou3(x + dx * rr, y + dy * rr, zz + TH2, 0.12 * h, 0.14 * h, kind,
+                                 ear=0.34, ping=0.30, cont=0.36, taper=0.70)
         _PART[0] = _prev
         return out
 
@@ -2736,6 +2760,14 @@ def build_dian(p):
         yy = -hd + 2.0 * hd * i / dbays
         f += _col(-hw, yy, 0.15)
         f += _col(hw, yy, 0.15)
+    # 殿内柱子：默认不画（厅堂本可空通）；'jianzhu' = 减柱造，
+    # 只留后槽两缝的四根金柱（三圣殿做法），其余内柱全撤
+    _inner = str(p.get('inner_cols', 'none'))
+    if _inner == 'jianzhu':
+        _yj = hd * 0.34
+        for xi in (xs[1], xs[-2]):
+            f += _col(xi, _yj, 0.17)
+        cal.append({'at': (xs[1], _yj, ph + colh * 0.55), 'label': '金柱（减柱造）'})
     _eh = float(p.get('efang_h', 0.32))
     f += efang_set(ring, zt, _eh, ab)
     wf, wl = wall_ring(ring, ph, zt, sill=0.52, step=0.30)

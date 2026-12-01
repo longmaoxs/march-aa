@@ -463,7 +463,7 @@ def main():
                         '面阔 %d 间 × %.2f m（垂直纸面，图中量不到）'
                         % (int(_pv['bays']), float(_pv['bay'])),
                         font=f_s, fill=INK3)
-            dr.text((pad_l, H - int(H * 0.092)), '单位 m　·　横剖面切于 x=0，向 +x 看',
+            dr.text((pad_l, H - int(H * 0.092)), '单位 m　·　横剖面切于 x=%.2f，向 +x 看' % float(a.at),
                     font=f_s, fill=INK3)
         else:
             _t = '通高 %.2f m' % _H
