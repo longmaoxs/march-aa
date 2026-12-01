@@ -3078,6 +3078,7 @@ def build_dian(p):
     # 檐椽：3/4 轴测 + 半透明屋面这个组合下画不准（试过线/直板/随坡板三版），
     # 一律变成"屋面上一道道条纹"。留给剖面图或檐口大样，不在本图出现。
     ey = hd + float(p.get('eave_out', 0.18)) * bays * bay
+    _ex_roof = float(p.get('eave_out', 0.18)) * bays * bay   # 屋面沿 x 的同量出檐
     if style == 'barrel':                       # 卷棚：无正脊的圆脊
         ridge = z1 + hd * float(p.get('pitch', 0.52))
         rf, rl = roof_barrel(-hw - 0.55, hw + 0.55, ey, z1, ridge - z1, seg=10)
@@ -3088,7 +3089,7 @@ def build_dian(p):
     elif style == 'luding':                     # 盝顶：四坡收到一圈，顶上平
         ridge = z1 + ey * float(p.get('pitch', 0.40))
         _rr = float(p.get('ridge_ratio', 0.30))
-        rf, rl = roof_hip(-hw - 0.55, hw + 0.55, ey, z1, -hw * _rr, hw * _rr, 0.0, ridge, bands=3)
+        rf, rl = roof_hip(-hw - _ex_roof, hw + _ex_roof, ey, z1, -hw * _rr, hw * _rr, 0.0, ridge, bands=3)
         f += rf
         ln += rl
         f += box(-hw * _rr, -hw * _rr * 0.42, ridge, hw * _rr, hw * _rr * 0.42, ridge + 0.10, 'accent')
@@ -3118,7 +3119,7 @@ def build_dian(p):
         # 推山：正脊向两山推出，山面坡随之变陡（宋《营造法式》庑殿推山做法）
         _tui = float(p.get('tuishan', 0.0))
         _tx = hw * _rr + _tui
-        rf, rl = roof_hip(-hw - 0.55, hw + 0.55, ey, z1, -_tx, _tx, 0.0, ridge,
+        rf, rl = roof_hip(-hw - _ex_roof, hw + _ex_roof, ey, z1, -_tx, _tx, 0.0, ridge,
                           bands=4, curve=float(p.get('juzhe', 1.65)))
         f += rf
         ln += rl

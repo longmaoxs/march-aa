@@ -429,9 +429,10 @@ def main():
     try:
         f_t = ImageFont.truetype(str(SP._pick_font('kai')), int(H * 0.052))
         f_s = ImageFont.truetype(str(SP._pick_font('hei')), int(H * 0.024))
+        f_xs = ImageFont.truetype(str(SP._pick_font('hei')), int(H * 0.019))
         f_n = ImageFont.truetype(str(SP._pick_font('num')), int(H * 0.024))
     except Exception:
-        f_t = f_s = f_n = ImageFont.load_default()
+        f_t = f_s = f_n = f_xs = ImageFont.load_default()
 
     ttl = a.title or (job.get('title') or job.get('family', ''))
     axis_name = '纵剖面（切于 y=%g，向 +y 看）' % a.at if a.axis == 'y' else \
@@ -465,6 +466,9 @@ def main():
                         font=f_s, fill=INK3)
             dr.text((pad_l, H - int(H * 0.092)), '单位 m　·　横剖面切于 x=%.2f，向 +x 看' % float(a.at),
                     font=f_s, fill=INK3)
+            dr.text((pad_l, H - int(H * 0.150)),
+                    '减柱造：明间缝无内柱，六椽栿→四椽栿→平梁 逐级转递',
+                    font=f_xs, fill=INK3)
         else:
             _t = '通高 %.2f m' % _H
             if _pv.get('bays') and _pv.get('bay'):

@@ -37,7 +37,7 @@ def main():
     if a.view=='front':
         def PU(q): return q[0]
         def PV(q): return -q[2]
-        def PD(q): return q[1]       # 越大越远
+        def PD(q): return -q[1]      # 正立面看 +y 面（门窗所在的主立面）：y 越大越近
     else:
         def PU(q): return q[1]
         def PV(q): return -q[2]
@@ -118,8 +118,17 @@ def main():
         poly=[P(PU(pt),PV(pt)) for pt in q]
         if part in ('屋面','歇山屋面','四坡屋面','正脊'):
             dr.polygon(poly, fill=FILL['accent'], outline=None)
+        elif meta.get('part') == '门窗':
+            dr.polygon(poly, fill=(214,196,166), outline=None)   # 门窗：加深一档才读得出来
         else:
             dr.polygon(poly, fill=FILL.get(kind,(238,233,223)), outline=None)
+    # 门窗最后单独画一遍：它与墙共面，若随普通面排序会被后画的墙盖掉（立面无门窗的根因）
+    for f in order:
+        q,kind,meta=SP._fs(f)
+        if meta.get('part') != '门窗' or not q:
+            continue
+        poly=[P(PU(pt),PV(pt)) for pt in q]
+        dr.polygon(poly, fill=(212,192,160), outline=(120,104,84))
     # 轮廓：只描外轮廓（同类合并效果有限，直接细描全部边）
     for f in order:
         q,kind,meta=SP._fs(f)
@@ -135,6 +144,9 @@ def main():
             if abs(_a)*0.5 < 1.2:
                 continue
         w=2 if meta.get('part') in ('屋面','歇山屋面','四坡屋面','正脊') else 1
+        if meta.get('part') == '门窗':
+            dr.line(poly+[poly[0]], fill=(120,104,84), width=2)
+            continue
         dr.line(poly+[poly[0]], fill=INK, width=w)
 
     # 尺寸：柱高 / 通高
@@ -149,7 +161,7 @@ def main():
         if a.only and (_meta.get('part') or '') != a.only:
             continue
         _u0, _v0 = (a.view == 'front') and (_p0[0], -_p0[2]) or (-_p0[1], -_p0[2])
-        _u1, _v1 = (a.view == 'front') and (_p1[0], -_p1[2]) or (-_p1[1], -p1[2])
+        _u1, _v1 = (a.view == 'front') and (_p1[0], -_p1[2]) or (-_p1[1], -_p1[2])
         dr.line([P(_u0, _v0), P(_u1, _v1)], fill=(88, 92, 96), width=max(1, int(round(k * 0.012))))
     zmax=max(pt[2] for f in faces for pt in SP._fs(f)[0])
     def dline(u, z0, z1, text):
@@ -168,7 +180,7 @@ def main():
     dline(u0-2.35, 0.0, zmax, '通高 %.2f'%zmax)
     if not a.no_header:
         dr.text((40,26),'%s　%s' % (job.get('title',''), '正立面' if a.view=='front' else '侧立面'), font=fT, fill=INK)
-        dr.text((40,84),('向 −y 看' if a.view=='front' else '向 −x 看') + ' · 正投影 · 单位 m', font=fS, fill=INK2)
+        dr.text((40,84),('向 +y 看（正面）' if a.view=='front' else '向 −x 看') + ' · 正投影 · 单位 m', font=fS, fill=INK2)
     if not a.no_header:
         dr.text((40,Hh+top+30),'面阔 %.2f m · 进深 %.2f m · 通高 %.2f m' % (
         float(p.get('bays',3))*float(p.get('bay',4.0)),
