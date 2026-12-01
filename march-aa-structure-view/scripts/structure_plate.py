@@ -2884,9 +2884,10 @@ def build_dian(p):
         bpts = [(x, -hd) for x in xs] + [(x, hd) for x in xs]
         bpts += [(hw, -hd + 2.0 * hd * i / dbays) for i in range(1, dbays)]
         bpts += [(-hw, -hd + 2.0 * hd * i / dbays) for i in range(1, dbays)]
+        _xj_bays = p.get('xiegong_bays') or []
+        _mid_all = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
         if bool(p.get('bujian', False)):
-            mid = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
-            bpts += [(x, -hd) for x in mid] + [(x, hd) for x in mid]
+            bpts += [(x, -hd) for x in _mid_all] + [(x, hd) for x in _mid_all]
         _bd = str(p.get('bracket_draw', 'block'))
         if _bd == 'line':
             # 方案 A：线描斗栱带
@@ -2910,7 +2911,21 @@ def build_dian(p):
                         f += _fj([(cx0, cy0)], z1, z1 + bh * 1.02, mode='zj',
                                  fur_in=max(0.0, hd - max(0.0, hd - bayd * 0.5)))
             else:
-                f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt', style=bk, chong=_chong)
+                if bk == 'xiegong' and _xj_bays:
+                    _xj = set()
+                    for _bi in _xj_bays:
+                        if 0 <= int(_bi) < len(_mid_all):
+                            _xj.add(round(_mid_all[int(_bi)], 3))
+                    _b1 = [q for q in bpts if round(q[0], 3) in _xj]
+                    _b2 = [q for q in bpts if round(q[0], 3) not in _xj]
+                    if _b1:
+                        f += bracket_set(_b1, z1, z1 + bh, proj=_proj * 1.08,
+                                         mode='zt', style='xiegong', chong=_chong)
+                    if _b2:
+                        f += bracket_set(_b2, z1, z1 + bh, proj=_proj,
+                                         mode='zt', style='jixin', chong=_chong)
+                else:
+                    f += bracket_set(bpts, z1, z1 + bh, proj=_proj, mode='zt', style=bk, chong=_chong)
                 for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
                     f += bracket_set([(cx0, cy0)], z1, z1 + bh * 1.05, proj=_proj * 1.05,
                                      mode='zj', style=bk, chong=_chong)

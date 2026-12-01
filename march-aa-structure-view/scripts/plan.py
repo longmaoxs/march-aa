@@ -68,6 +68,10 @@ def main():
             out.append((sum(xs)/len(xs), sum(ys)/len(ys)))
         return out
     cols=centres('柱身'); brk=centres('斗拱')
+    if cols:
+        _hw=max(abs(c[0]) for c in cols); _hd=max(abs(c[1]) for c in cols)
+        # 轴网只取外圈（檐柱）轴线：减柱金柱、山面中柱不进尺寸链
+        cols=[c for c in cols if abs(abs(c[0])-_hw)<0.35 or abs(abs(c[1])-_hd)<0.35]
 
     xs=[q[0] for f in faces for q in SP._fs(f)[0]]
     ys=[q[1] for f in faces for q in SP._fs(f)[0]]
