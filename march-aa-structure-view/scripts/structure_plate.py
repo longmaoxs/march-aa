@@ -2438,15 +2438,23 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17):
         z2 = z4 + h4 + 1.35
         y2 = hd * 0.30                          # 平梁：再缩
         out += _beam3((x, -y2, z2), (x, y2, z2), bw * 0.88, kind)
-        for _y in (-y4 - 0.10, y4 + 0.10):      # 下层蜀柱
-            out += _beam3((x, _y, z_tie + h6), (x, _y, z4), bw * 0.62, kind)
-        for _y in (-y2 - 0.10, y2 + 0.10):      # 上层蜀柱
-            out += _beam3((x, _y, z4 + h4), (x, _y, z2), bw * 0.56, kind)
-        out += _beam3((x, 0.0, z2), (x, 0.0, ridge_z), bw * 0.52, kind)   # 脊瓜柱
+        for _y in (-y4 - 0.10, y4 + 0.10):      # 下层瓜柱（加粗到 0.20，否则支不住上面的栿，看着飘）
+            out += _beam3((x, _y, z_tie + h6), (x, _y, z4), 0.20, kind)
+        for _y in (-y2 - 0.10, y2 + 0.10):      # 上层瓜柱
+            out += _beam3((x, _y, z4 + h4), (x, _y, z2), 0.20, kind)
+        out += _beam3((x, 0.0, z2), (x, 0.0, ridge_z), 0.19, kind)   # 脊瓜柱
         for _y in (-hd, hd):                     # 栿端垫木：压在檐柱头斗栱上，避免端榀看着悬空
             out += _beam3((x, _y, z_tie - 0.42), (x, _y, z_tie), bw * 0.72, kind)
         for _y in (-y2, y2):                     # 叉手
             out += _beam3((x, _y, z2), (x, 0.0, ridge_z - 0.35), bw * 0.40, kind)
+    # 檩（槫）：沿面阔方向贯通，把各榀在进深方向串起来 —— 缺这一层，梁架之间是“断”的，端榀自然显飘
+    x0, x1 = xs[0] - 0.35, xs[-1] + 0.35
+    _pur = 0.20
+    out += _beam3((x0, 0.0, ridge_z - _pur * 0.5), (x1, 0.0, ridge_z - _pur * 0.5), _pur, kind)   # 脊檩
+    for _y in (-hd * 0.30, hd * 0.30):
+        out += _beam3((x0, _y, z2 - _pur), (x1, _y, z2 - _pur), _pur, kind)                       # 上金檩
+    for _y in (-hd * 0.62, hd * 0.62):
+        out += _beam3((x0, _y, z4 - _pur), (x1, _y, z4 - _pur), _pur, kind)                       # 下金檩
     _PART[0] = _prev
     return out
 
@@ -2989,9 +2997,10 @@ def build_dian(p):
     _zcol_top = z1
     if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
         _zcol_top = z1 + 51 * (bh / (95.0 if bk == 'caifen' else 116.0))
-    for (x, y) in ip:
-        f += column(x, y, ph, _zcol_top, 0.17, base_type=cb, shaft=sh)
-    cal.append({'at': (xs[1], hd, ph + colh * 0.55), 'label': '金柱'})
+    if str(p.get('inner_cols', 'none')) != 'jianzhu':
+        for (x, y) in ip:
+            f += column(x, y, ph, _zcol_top, 0.17, base_type=cb, shaft=sh)
+        cal.append({'at': (xs[1], hd, ph + colh * 0.55), 'label': '金柱'})
 
     # 乳栿 / 四椽栿：栿头就是「第二跳华栱」的里端（南禅寺：四椽栿尾伸出檐外砍成华栱）。
     # 栿顶与华栱二同高（51–72 分°），所以图上栿与华栱二自然咬在一起，不再各画各的。
