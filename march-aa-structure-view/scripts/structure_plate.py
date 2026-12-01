@@ -2430,7 +2430,7 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17):
     h4 = 0.45
     h2 = 0.38
     for x in xs:
-        y6 = hd * 0.97                          # 六椽栿：前后檐柱之间
+        y6 = hd + 0.12                          # 六椽栿：压过前后檐柱线（0.97hd 会差 0.29 m 搭不上，看着像悬空）
         out += _beam3((x, -y6, z_tie), (x, y6, z_tie), bw, kind)
         z4 = z_tie + h6 + 1.55
         y4 = hd * 0.62                          # 四椽栿：缩到内两缝
@@ -2443,6 +2443,8 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17):
         for _y in (-y2 - 0.10, y2 + 0.10):      # 上层蜀柱
             out += _beam3((x, _y, z4 + h4), (x, _y, z2), bw * 0.56, kind)
         out += _beam3((x, 0.0, z2), (x, 0.0, ridge_z), bw * 0.52, kind)   # 脊瓜柱
+        for _y in (-hd, hd):                     # 栿端垫木：压在檐柱头斗栱上，避免端榀看着悬空
+            out += _beam3((x, _y, z_tie - 0.42), (x, _y, z_tie), bw * 0.72, kind)
         for _y in (-y2, y2):                     # 叉手
             out += _beam3((x, _y, z2), (x, 0.0, ridge_z - 0.35), bw * 0.40, kind)
     _PART[0] = _prev
@@ -2784,9 +2786,7 @@ def build_dian(p):
     for x in xs:
         for y in (-hd, hd):
             f += _col(x, y)
-    for y in (-hd, hd):
-        f += _col(-hw, y)
-        f += _col(hw, y)
+    # 注：xs 已含 ±hw，角柱在上面那轮就画过了，不要再补一遍（否则角柱重复、柱数统计对不上）
     # 山面（短边）进深方向的中间柱：进深 n 架就有 n-1 根中柱
     for i in range(1, dbays):
         yy = -hd + 2.0 * hd * i / dbays

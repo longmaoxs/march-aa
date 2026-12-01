@@ -26,6 +26,7 @@ def main():
     ap.add_argument('--px',type=float,default=130.0)
     ap.add_argument('--only',default=None,help='只画某个 part，看隔离图')
     ap.add_argument('--no-header',action='store_true',help='不画图名/注记（拼版用）')
+    ap.add_argument('--note',default='',help='附加一行图注（写在注记末尾）')
     ap.add_argument('--sheet',action='store_true',help='出 1800×2400 正稿页（照剖面图的版式）')
     ap.add_argument('--title',default=''); ap.add_argument('--sub',default='')
     a=ap.parse_args()
@@ -96,7 +97,10 @@ def main():
                 items.append((*P(u,v), txt))
         PK.callouts(sheet, dr, W, items, gap_min=70, xr=W-26)
         PK.scalebar(dr, 52, 2400-215, k, 2.0)
-        PK.notes(dr, 52, 2400-352, ['单位 m', '正投影；被屋面遮挡的构件不画'] )
+        _nt = ['单位 m', '正投影；被屋面遮挡的构件不画']
+        if a.note:
+            _nt.append(a.note)
+        PK.notes(dr, 52, 2400-352, _nt)
         PK.logo(sheet, dr, W, 2400, bottom=96)
         sheet.save(a.out); print('saved',a.out,sheet.size); return
     m=0.9; k=a.px
