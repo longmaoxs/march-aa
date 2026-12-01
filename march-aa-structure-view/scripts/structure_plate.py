@@ -2139,6 +2139,19 @@ def draw_callouts(cv, model, ax, f_name, f_num, x_col=118, row_h=52, top=None,
                   r_leg=21, r_mark=26, ts=1.0, marks_only=False):
     """图上编号标记（图例由 _legend_strip 画）。"""
     cals = list(model.get('callouts', []))
+    # 同名构件只编号一次（否则图例会同时出现「金柱（减柱造）」「金柱」两条）
+    _seen_lab, _uniq = set(), []
+    for c in cals:
+        lab = str(c.get('label', '')).split('（')[0]
+        if lab in _seen_lab:
+            if lab == '斗拱':
+                for _q in _uniq:
+                    if str(_q.get('label', '')).startswith('斗拱'):
+                        _q['label'] = '斗拱（六铺作单抄双下昂·次间斜拱）'
+            continue
+        _seen_lab.add(lab)
+        _uniq.append(c)
+    cals = _uniq
     for c in cals:
         pn = _part_of(c.get('label'))
         if pn:
@@ -2942,8 +2955,20 @@ def build_dian(p):
                 if bk == 'qipuzuo':
                     f += bracket_qipuzuo(bpts, z1, z1 + bh, mode='zt')
                 else:
-                    f += bracket_caifen(bpts, z1, z1 + bh, mode='zt', ring=_bring,
-                                    fur_in=max(0.0, hd - max(0.0, hd - bayd * 0.5)))
+                    # 斜拱次间：这些补间铺作用 45° 斜出的臂（形如花朵），其余仍按材分°画
+                    _xj_bays = p.get('xiegong_bays') or []
+                    _xj = set()
+                    for _bi in _xj_bays:
+                        if 0 <= int(_bi) < len(_mid_all):
+                            _xj.add(round(_mid_all[int(_bi)], 3))
+                    _b1 = [q for q in bpts if round(q[0], 3) in _xj]
+                    _b2 = [q for q in bpts if round(q[0], 3) not in _xj]
+                    if _b1:
+                        f += bracket_set(_b1, z1, z1 + bh, proj=_proj * 1.10,
+                                         mode='zt', style='xiegong', chong=True)
+                    if _b2:
+                        f += bracket_caifen(_b2, z1, z1 + bh, mode='zt', ring=_bring,
+                                        fur_in=max(0.0, hd - max(0.0, hd - bayd * 0.5)))
                 _fj = bracket_qipuzuo if bk == 'qipuzuo' else bracket_caifen
                 for (cx0, cy0) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
                     if bk == 'qipuzuo':
@@ -2987,7 +3012,14 @@ def build_dian(p):
             f += beam_ring([(x, hd) for x in xs], z1 + 73 * _F4, z1 + 88 * _F4, 10 * _F4)
             MEMBER[0] = None
             part(_prev4)
-        cal.append({'at': (bay * 0.5, -hd, z1 + bh * 0.5), 'label': '斗拱（' + BRACKET_NAME.get(bk, '计心造') + '）'})
+        _bk_lab = BRACKET_NAME.get(bk, '计心造')
+        if bk == 'xiegong':
+            _bk_lab = '六铺作单抄双下昂'
+            if (p.get('xiegong_bays') or []):
+                _bk_lab += ' · 次间斜拱'
+        elif bk == 'caifen' and (p.get('xiegong_bays') or []):
+            _bk_lab = '五铺作双抄 · 次间斜拱'
+        cal.append({'at': (bay * 0.5, -hd, z1 + bh * 0.5), 'label': '斗拱（' + _bk_lab + '）'})
         z1 += bh
 
     # 金柱与梁架
@@ -4130,7 +4162,7 @@ def render(job):
     for c in cals:
         maxlab = max(maxlab, cv.dr.textlength(c['label'], font=f_name) / S)
     r_leg = int(24 * ts)
-    row_h = int(78 * ts)
+    row_h = int(62 * ts)
     # 图例改到图的下方：先只占位，等版心算完再画
     clabel = None
     leg_top_y = None
@@ -4141,7 +4173,7 @@ def render(job):
     sig = H - int(150 * ts)
     y1 = sig - int(470 * ts)
     leg_top_y = y1 + int(150 * ts)
-    conv_y = leg_top_y + 2 * row_h + int(26 * ts)
+    conv_y = leg_top_y + 3 * row_h + int(20 * ts)   # 图例最多 3 行，线型说明落其下
     leg_bottom = leg_top_y + 2 * row_h
     chain_y = leg_bottom + int(30 * ts)
     if y1 - y0 < 400 * ts:
