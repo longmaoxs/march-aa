@@ -843,9 +843,11 @@ def _ang_profile(u0, z0, u1, z1, th, tip=0.15):
 
 FEN_TOTAL = 95.0     # 栌斗底皮 → 橑檐槫上皮 = 95 分°（南禅寺大殿实测值）
 MEMBER = [None]      # 当前在画哪个构件（写进 meta['member']，供大样图编号用）
+FUR_CAP_FEN = None   # 非 None 时把四椽栿尾（华栱第二跳里段）截到该分°数，供大样图用
 
 
-def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None, ring=False):
+def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None, ring=False,
+                   fur_in_cap=None):
     """按《营造法式》材分°建造的铺作：南禅寺大殿柱头 = **五铺作双抄偷心造**。
 
     材厚 10 分°、单材广 15 分°、足材广 21 分°；栌斗 32×20 分°（耳 8/平 4/欹 8）；
@@ -919,6 +921,10 @@ def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None, ring=False)
         r2_out = r1_out + 20 * F
         # 里端：四椽栿尾穿出檐外砍成华栱，里段一直伸到梁架内缘（由 fur_in 传进来）
         r2_in = max(10 * F, float(kw_fur_in or 0.0))
+        # 大样图里把四椽栿尾截断，否则单朵图上会拖出一根 147 分° 长杆（见 FUR_CAP_FEN）
+        _cap = fur_in_cap if fur_in_cap is not None else FUR_CAP_FEN
+        if _cap:
+            r2_in = min(r2_in, _cap * F)
         u2 = (r2_out - r2_in) * 0.5
         o += _arm(x + vx * u2, y + vy * u2, vx, vy, r2_out + r2_in, TSU,
                   Z(51), ZU, kind)
@@ -935,12 +941,21 @@ def bracket_caifen(pts, z0, z1, kind='body', mode='zt', fur_in=None, ring=False)
             o += _arm(x + vx * (r2_out - 6 * F), y + vy * (r2_out - 6 * F), tx, ty,
                       96 * F, MAT, Z(82), 13 * F, kind)
             _mk('柱头枋')
-            o += _arm(x, y, tx, ty, 96 * F, MAT, Z(35), DAN, kind)
-            o += _arm(x, y, tx, ty, 96 * F, MAT, Z(50), DAN, kind)
-        # 第二层柱头枋上的小驼峰 + 皿板 + 散斗 → 牛脊枋
-        _mk('驼峰·皿板')
-        o += _dou3(x, y, Z(65), 7 * F, 8 * F, kind,
-                   ear=3 / 8.0, ping=2 / 8.0, cont=3 / 8.0, taper=0.70)
+            # 两层各 15 分°，接缝留 0.6 分°：共面时画出来是一整块 30 分° 高的方梁，
+            # 加缝之后才看得出「叠两层柱头枋」
+            _GAP = 0.3 * F
+            o += _arm(x, y, tx, ty, 96 * F, MAT, Z(35), DAN - _GAP, kind)
+            o += _arm(x, y, tx, ty, 96 * F, MAT, Z(50) + _GAP, DAN - _GAP, kind)
+        # 第二层柱头枋上：皿板（薄板）+ 驼峰（垫木）+ 散斗 → 牛脊枋
+        # 原来合成一个 8 分° 的斗形块，看不出是两件；按法式拆开：
+        #   皿板 = 薄板 20×20×1.5 分°，压在柱头枋上
+        #   驼峰 = 架在皿板上的垫木 14（广）×16（长）×6.5 分°
+        _mk('皿板')
+        o += _plank(x, y, tx, ty, 20 * F, 20 * F, Z(65), Z(66.5), kind)
+        _mk('驼峰')
+        o += _dou3(x, y, Z(66.5), 7 * F, 6.5 * F, kind,
+                   ear=3 / 6.5, ping=2 / 6.5, cont=3 / 6.5, taper=0.70,
+                   hy=8 * F)
         if not ring:
             _mk('牛脊枋')
             o += _arm(x, y, tx, ty, 84 * F, MAT, Z(73), DAN, kind)
