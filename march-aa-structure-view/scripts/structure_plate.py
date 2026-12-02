@@ -2453,8 +2453,8 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17, roof=None, 
     for x in xs:
         y6 = hd + 0.12                          # 六椽栿：压过前后檐柱线（0.97hd 会差 0.29 m 搭不上，看着像悬空）
         out += _beam3((x, -y6, z_tie), (x, y6, z_tie), bw, kind)
-        y4 = hd * 0.62                          # 四椽栿：缩到内两缝
-        y2 = hd * 0.30                          # 平梁：再缩
+        y4 = hd * 0.50                          # 四椽栿：端头落在内金柱（±hd*0.5）上
+        y2 = hd * 0.25                          # 平梁：收进一架（hd*0.25）
         # 栿顶标高按屋面反算（椽 0.16 + 檩 0.20 的净距），保证「椿 - 檩 - 栿」层层贴合
         _zr4, _zr2 = (_zroof(y4), _zroof(y2)) if anchor_beams else (None, None)
         z4 = (_zr4 - 0.36) if _zr4 else (z_tie + h6 + 1.55)
@@ -2486,17 +2486,17 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17, roof=None, 
     _pur = 0.20
     _xa, _xb = _xlim(ridge_z)
     out += _beam3((_xa, 0.0, ridge_z - _pur * 0.5), (_xb, 0.0, ridge_z - _pur * 0.5), _pur, kind)   # 脊檩
-    for _y in (-hd * 0.30, hd * 0.30):
+    for _y in (-hd * 0.25, hd * 0.25):
         _xa, _xb = _xlim(z2)
         out += _beam3((_xa, _y, z2 - _pur), (_xb, _y, z2 - _pur), _pur, kind)                       # 上金檩
-    for _y in (-hd * 0.62, hd * 0.62):
+    for _y in (-hd * 0.50, hd * 0.50):
         _xa, _xb = _xlim(z4)
         out += _beam3((_xa, _y, z4 - _pur), (_xb, _y, z4 - _pur), _pur, kind)                       # 下金檩
     # 椽：贴屋面内侧、沿坡密排，一头搭檩、一头挑出檐口。
     # 之前只画梁架与檩，进深方向仍是空的 —— 梁看起来就"悬"了；椽把屋面与檩串起来。
     if roof and rafters:                        # 椽默认不画（真实椽距 0.3 m，画满会盖住梁架）
         x0, x1, yh, tx0, tx1, tz, eave, curve = roof
-        _pur = ((0.0, ridge_z), (hd * 0.30, z2), (-hd * 0.30, z2), (hd * 0.62, z4), (-hd * 0.62, z4))
+        _pur = ((0.0, ridge_z), (hd * 0.25, z2), (-hd * 0.25, z2), (hd * 0.50, z4), (-hd * 0.50, z4))
         # 椽只铺脊长范围内：更靠外的檐口段在庑殿里由山面坡的椽接手，画多了会穿出屋面轮廓。
         _xa, _xb = max(x0, tx0) + 0.35, min(x1, tx1) - 0.35
         _span = _xb - _xa
@@ -2860,7 +2860,7 @@ def build_dian(p):
     # 只留后槽两缝的四根金柱（三圣殿做法），其余内柱全撤
     _inner = str(p.get('inner_cols', 'none'))
     if _inner == 'jianzhu':
-        _yj = hd * 0.34
+        _yj = hd * 0.50          # 进深第二缝：四椽栿端头正落在金柱上，减柱移柱才读得出来
         for xi in (xs[1], xs[-2]):
             for _sy in (-_yj, _yj):
                 f += _col(xi, _sy, 0.17)
@@ -4265,6 +4265,16 @@ def render(job):
 
     # ── 模型先画（可以溢到页边），再擦掉家具区 ─────────────
     draw_model(cv, model, ax)
+    # 指定构件的醒目定位（job['markers']）：轴测里柱子被墙/斗栱遮住时，靠这个点出来
+    for _mk in (job.get('markers') or []):
+        _mp = ax.pt((float(_mk['x']), float(_mk['y']), float(_mk.get('z', 2.0))))
+        _rr = int(float(_mk.get('r', 15)) * ts)
+        cv.dr.ellipse([_mp[0] * cv.img.width / cv.w - _rr, _mp[1] * cv.img.width / cv.w - _rr,
+                       _mp[0] * cv.img.width / cv.w + _rr, _mp[1] * cv.img.width / cv.w + _rr],
+                      fill=ACCENT, outline=PAPER, width=max(2, int(3 * ts)))
+        if _mk.get('label'):
+            _tx = _mp[0] + _rr + int(8 * ts)
+            cv.text(_tx, _mp[1] - int(26 * ts), _mk['label'], f_name, ACCENT)
     _rect(cv, 0, 0, W, rule_y + 2, PAPER)
     _rect(cv, 0, sig - int(64 * ts), W, H, PAPER)
 
