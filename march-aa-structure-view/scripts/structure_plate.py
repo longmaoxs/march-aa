@@ -2442,14 +2442,24 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17, roof=None):
     h6 = 0.55                                   # 六椽栿 截面高
     h4 = 0.45
     h2 = 0.38
+    # 屋面剖面曲线：梁架/檩/椽都要"贴"着它，否则各画一套标高就会互相穿插
+    def _zroof(y):
+        if not roof:
+            return None
+        _x0, _x1, _yh, _tx0, _tx1, _tz, _eave, _curve = roof
+        _t = max(0.0, 1.0 - abs(y) / max(_yh, 1e-6))
+        return _eave + (_tz - _eave) * (_t ** _curve)
+
     for x in xs:
         y6 = hd + 0.12                          # 六椽栿：压过前后檐柱线（0.97hd 会差 0.29 m 搭不上，看着像悬空）
         out += _beam3((x, -y6, z_tie), (x, y6, z_tie), bw, kind)
-        z4 = z_tie + h6 + 1.55
         y4 = hd * 0.62                          # 四椽栿：缩到内两缝
-        out += _beam3((x, -y4, z4), (x, y4, z4), bw * 0.94, kind)
-        z2 = z4 + h4 + 1.35
         y2 = hd * 0.30                          # 平梁：再缩
+        # 栿顶标高按屋面反算（椽 0.16 + 檩 0.20 的净距），保证「椿 - 檩 - 栿」层层贴合
+        _zr4, _zr2 = _zroof(y4), _zroof(y2)
+        z4 = (_zr4 - 0.36) if _zr4 else (z_tie + h6 + 1.55)
+        out += _beam3((x, -y4, z4), (x, y4, z4), bw * 0.94, kind)
+        z2 = (_zr2 - 0.36) if _zr2 else (z4 + h4 + 1.35)
         out += _beam3((x, -y2, z2), (x, y2, z2), bw * 0.88, kind)
         for _y in (-y4 - 0.10, y4 + 0.10):      # 下层瓜柱（加粗到 0.20，否则支不住上面的栿，看着飘）
             out += _beam3((x, _y, z_tie + h6), (x, _y, z4), 0.20, kind)
@@ -2482,6 +2492,25 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17, roof=None):
     for _y in (-hd * 0.62, hd * 0.62):
         _xa, _xb = _xlim(z4)
         out += _beam3((_xa, _y, z4 - _pur), (_xb, _y, z4 - _pur), _pur, kind)                       # 下金檩
+    # 椽：贴屋面内侧、沿坡密排，一头搭檩、一头挑出檐口。
+    # 之前只画梁架与檩，进深方向仍是空的 —— 梁看起来就"悬"了；椽把屋面与檩串起来。
+    if roof:
+        x0, x1, yh, tx0, tx1, tz, eave, curve = roof
+        _pur = ((0.0, ridge_z), (hd * 0.30, z2), (-hd * 0.30, z2), (hd * 0.62, z4), (-hd * 0.62, z4))
+        # 椽只铺脊长范围内：更靠外的檐口段在庑殿里由山面坡的椽接手，画多了会穿出屋面轮廓。
+        _xa, _xb = max(x0, tx0) + 0.35, min(x1, tx1) - 0.35
+        _span = _xb - _xa
+        _n = max(2, int(_span / 1.70))
+        for _i in range(_n + 1):
+            _x = _xa + _span * _i / _n
+            for _s in (-1, 1):
+                _pts = []
+                for _k in range(11):                    # 采样要密：举折是凹曲线，两点连线会从屋面穿出去
+                    _y = _s * yh * (1.0 - _k / 10.0)
+                    _z = _zroof(_y) - 0.16              # 椽恒贴屋面，不再按檩顶抬高（会形成波浪）
+                    _pts.append((_x, _y, _z))
+                for _a, _b in zip(_pts, _pts[1:]):
+                    out += _beam3(_a, _b, 0.065, 'screen')
     _PART[0] = _prev
     return out
 
