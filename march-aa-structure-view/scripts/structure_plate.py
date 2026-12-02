@@ -2431,7 +2431,7 @@ def truss_frame(xs, yh, z0, ridge_z, bw=0.15, kind='body', apex_of=None, z_base=
 
 
 
-def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17):
+def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17, roof=None):
     """层叠梁架（减柱/移柱殿用）：六椽栿 → 蜀柱 → 四椽栿 → 蜀柱 → 平梁 → 脊瓜柱。
 
     落地柱被减掉之后，跨度全靠这几层栿逐级缩短转递，剖面里能直接读出「哪根柱被减了」。
@@ -2460,14 +2460,28 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17):
             out += _beam3((x, _y, z_tie - 0.42), (x, _y, z_tie), bw * 0.72, kind)
         for _y in (-y2, y2):                     # 叉手
             out += _beam3((x, _y, z2), (x, 0.0, ridge_z - 0.35), bw * 0.40, kind)
-    # 檩（槫）：沿面阔方向贯通，把各榀在进深方向串起来 —— 缺这一层，梁架之间是“断”的，端榀自然显飘
-    x0, x1 = xs[0] - 0.35, xs[-1] + 0.35
+    # 檩（槫）：沿面阔方向贯通，把各榀在进深方向串起来 —— 缺这一层，梁架之间是“断”的，端榀自然显飘。
+    # 但檩不能一根通到柱网两端：庑殿屋面在标高 z 处的 x 轮廓已经收坡，
+    # 通长的檩会从屋面两侧探出去（正立面里就是「屋顶外面挂了三根横栏杆」）。按屋面反算 x 界。
+    def _xlim(z):
+        if not roof:
+            return xs[0] - 0.35, xs[-1] + 0.35
+        x0, x1, yh, tx0, tx1, tz, eave, curve = roof
+        if tz <= eave + 1e-6:
+            return x0 + 0.1, x1 - 0.1
+        t = ((z - eave) / (tz - eave)) ** (1.0 / max(curve, 1e-6))
+        t = min(1.0, max(0.0, t))
+        return x0 + (tx0 - x0) * t + 0.12, x1 + (tx1 - x1) * t - 0.12
+
     _pur = 0.20
-    out += _beam3((x0, 0.0, ridge_z - _pur * 0.5), (x1, 0.0, ridge_z - _pur * 0.5), _pur, kind)   # 脊檩
+    _xa, _xb = _xlim(ridge_z)
+    out += _beam3((_xa, 0.0, ridge_z - _pur * 0.5), (_xb, 0.0, ridge_z - _pur * 0.5), _pur, kind)   # 脊檩
     for _y in (-hd * 0.30, hd * 0.30):
-        out += _beam3((x0, _y, z2 - _pur), (x1, _y, z2 - _pur), _pur, kind)                       # 上金檩
+        _xa, _xb = _xlim(z2)
+        out += _beam3((_xa, _y, z2 - _pur), (_xb, _y, z2 - _pur), _pur, kind)                       # 上金檩
     for _y in (-hd * 0.62, hd * 0.62):
-        out += _beam3((x0, _y, z4 - _pur), (x1, _y, z4 - _pur), _pur, kind)                       # 下金檩
+        _xa, _xb = _xlim(z4)
+        out += _beam3((_xa, _y, z4 - _pur), (_xb, _y, z4 - _pur), _pur, kind)                       # 下金檩
     _PART[0] = _prev
     return out
 
@@ -3212,7 +3226,10 @@ def build_dian(p):
         if bk in ('caifen', 'qipuzuo') and bh > 1e-6:
             _ztop_beam = z1 - bh + 72 * (bh / (95.0 if bk == 'caifen' else 116.0))
         if str(p.get('truss')) == 'layered':
-            f += beam_frame_layered(xs, hd, z1 - bh + 72 * (bh / 95.0) if bh > 1e-6 else z1, rr)
+            _rf = (-hw - _ex_roof, hw + _ex_roof, ey, -_tx, _tx, rr, z1,
+                   float(p.get('juzhe', 1.65)))
+            f += beam_frame_layered(xs, hd, z1 - bh + 72 * (bh / 95.0) if bh > 1e-6 else z1, rr,
+                                    roof=_rf)
         else:
             f += truss_frame(xs, hd + 0.16, z1, rr, bw=0.15, apex_of=_apex, z_base=_ztop_beam,
                              y_posts=(hd, 0.0, -hd))

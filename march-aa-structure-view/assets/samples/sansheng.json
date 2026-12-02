@@ -17,7 +17,7 @@
     "brackets": true,
     "col_h": 5.2,
     "bracket_h": 0.48,
-    "eave_out": 0.1,
+    "eave_out": 0.085,
     "plat_h": 1.5,
     "components": {
       "column_base": "fupen",
@@ -38,7 +38,8 @@
       1,
       3
     ],
-    "truss": "layered"
+    "truss": "layered",
+    "plat_out": 2.6
   },
   "view": "axo",
   "z_ratio": 0.82,

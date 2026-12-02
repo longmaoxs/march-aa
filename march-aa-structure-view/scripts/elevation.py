@@ -26,7 +26,9 @@ def main():
     ap.add_argument('--px',type=float,default=130.0)
     ap.add_argument('--only',default=None,help='只画某个 part，看隔离图')
     ap.add_argument('--no-header',action='store_true',help='不画图名/注记（拼版用）')
-    ap.add_argument('--note',default='',help='附加一行图注（写在注记末尾）')
+    ap.add_argument('--note',default='',help='图下方大字说明，用 | 分段')
+    ap.add_argument('--head',default='',help='图下方大字标题')
+    ap.add_argument('--show-gold',action='store_true',help='用虚线标出殿内 4 根金柱的位置（墙后）')
     ap.add_argument('--sheet',action='store_true',help='出 1800×2400 正稿页（照剖面图的版式）')
     ap.add_argument('--title',default=''); ap.add_argument('--sub',default='')
     a=ap.parse_args()
@@ -87,6 +89,21 @@ def main():
                 _pt=(max(_us), (max(_vs)+min(_vs))/2)
                 _cur=_parts.get(partn)
                 if _cur is None or _pt[0]>_cur[0]: _parts[partn]=_pt
+        if a.show_gold:
+            # 4 根金柱在进深 y=±3.26、面阔 x=±9.75，正投影里被前檐墙挡死 —— 用虚线标位并说明
+            _pj = job.get('params') or {}
+            _ph = float(_pj.get('plat_h', 1.5)); _ch = float(_pj.get('col_h', 5.2))
+            _z0, _z1 = _ph, _ph + _ch
+            _hw = float(_pj.get('bays', 5)) * float(_pj.get('bay', 6.5)) / 2.0
+            _gx = _hw - float(_pj.get('bay', 6.5))
+            for _u in (-_gx, _gx):
+                _a = P(_u, -_z0); _b2 = P(_u, -_z1)
+                _yy = int(_a[1])
+                while _yy < int(_b2[1]):
+                    dr.line([(_a[0], _yy), (_a[0], min(_yy + 16, int(_b2[1])))], fill=ACCENT, width=3)
+                    _yy += 30
+            _gc = P(_gx, -(_z0 + _z1) / 2)
+            dr.text((_gc[0] + 10, _gc[1] - 96), '金柱×4（墙后）', font=PK.F(30), fill=ACCENT)
         PK.header(dr, W, a.title or job.get('title',''), a.sub)
         LAB=[('正脊','正脊'),('屋面','屋面'),('额枋','额枋'),('斗拱','斗栱'),
              ('柱身','柱'),('门窗','门窗'),('台基','台基')]
@@ -96,11 +113,19 @@ def main():
                 u,v=_parts[pn]
                 items.append((*P(u,v), txt))
         PK.callouts(sheet, dr, W, items, gap_min=70, xr=W-26)
-        PK.scalebar(dr, 52, 2400-215, k, 2.0)
-        _nt = ['单位 m', '正投影；被屋面遮挡的构件不画']
+        PK.scalebar(dr, 52, 2400-190, k, 2.0)
+        # 图下方留白处放大字：先一句主标题，再一段说明（手机上看要够大）
+        _fh, _fb = PK.F(60), PK.F(40)
+        _y = 2400 - 720
+        if a.head:
+            dr.text((56, _y), a.head, font=_fh, fill=ACCENT)
+            _y += 96
         if a.note:
-            _nt.append(a.note)
-        PK.notes(dr, 52, 2400-352, _nt)
+            for _ln in a.note.split('|'):
+                dr.text((56, _y), _ln, font=_fb, fill=INK2)
+                _y += 58
+        _nt = ['单位 m', '正投影；被屋面遮挡的构件不画']
+        PK.notes(dr, 56, 2400 - 300, _nt)
         PK.logo(sheet, dr, W, 2400, bottom=96)
         sheet.save(a.out); print('saved',a.out,sheet.size); return
     m=0.9; k=a.px
