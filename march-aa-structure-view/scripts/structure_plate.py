@@ -2450,7 +2450,20 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17, roof=None, 
         _t = max(0.0, 1.0 - abs(y) / max(_yh, 1e-6))
         return _eave + (_tz - _eave) * (_t ** _curve)
 
+    def _ridge_at(x):
+        """该榀的脊顶标高：庑殿推山后，端榀的屋脊比中央低，脊瓜柱不能一律顶到 ridge_z，否则穿出屋面。"""
+        if not roof:
+            return ridge_z
+        _x0, _x1, _yh, _tx0, _tx1, _tz, _eave, _curve = roof
+        _xt = min(abs(_tx0), abs(_tx1))
+        _xb = max(abs(_x0), abs(_x1))
+        if abs(x) <= _xt + 1e-6 or _xb <= _xt + 1e-6:
+            return ridge_z
+        _t = min(1.0, (abs(x) - _xt) / (_xb - _xt))
+        return _tz - (_tz - _eave) * _t
+
     for x in xs:
+        _rz = _ridge_at(x)
         y6 = hd + 0.12                          # 六椽栿：压过前后檐柱线（0.97hd 会差 0.29 m 搭不上，看着像悬空）
         out += _beam3((x, -y6, z_tie), (x, y6, z_tie), bw, kind)
         y4 = hd * 0.50                          # 四椽栿：端头落在内金柱（±hd*0.5）上
@@ -2465,7 +2478,7 @@ def beam_frame_layered(xs, hd, z_tie, ridge_z, kind='body', bw=0.17, roof=None, 
             out += _beam3((x, _y, z_tie + h6), (x, _y, z4), 0.34, kind)
         for _y in (-y2 - 0.10, y2 + 0.10):      # 上层瓜柱
             out += _beam3((x, _y, z4 + h4), (x, _y, z2), 0.34, kind)
-        out += _beam3((x, 0.0, z2), (x, 0.0, ridge_z), 0.30, kind)   # 脊瓜柱
+        out += _beam3((x, 0.0, z2), (x, 0.0, _rz), 0.30, kind)   # 脊瓜柱（端榀按推山后的脊高收头）
         for _y in (-hd, hd):                     # 栿端垫木：压在檐柱头斗栱上，避免端榀看着悬空
             out += _beam3((x, _y, z_tie - 0.42), (x, _y, z_tie), bw * 0.72, kind)
         for _y in (-y2, y2):                     # 叉手
@@ -2985,6 +2998,9 @@ def build_dian(p):
         _mid_all = [(xs[i] + xs[i + 1]) / 2.0 for i in range(bays)]
         if bool(p.get('bujian', False)):
             bpts += [(x, -hd) for x in _mid_all] + [(x, hd) for x in _mid_all]
+            # 山面补间：进深每间一朵（前后檐与山面都要有，否则侧立面只剩柱头铺作）
+            _mid_y = [-hd + 2.0 * hd * (i + 0.5) / dbays for i in range(dbays)]
+            bpts += [(hw, y) for y in _mid_y] + [(-hw, y) for y in _mid_y]
         _bd = str(p.get('bracket_draw', 'block'))
         if _bd == 'line':
             # 方案 A：线描斗栱带
@@ -3004,8 +3020,8 @@ def build_dian(p):
                     for _bi in _xj_bays:
                         if 0 <= int(_bi) < len(_mid_all):
                             _xj.add(round(_mid_all[int(_bi)], 3))
-                    _b1 = [q for q in bpts if round(q[0], 3) in _xj]
-                    _b2 = [q for q in bpts if round(q[0], 3) not in _xj]
+                    _b1 = [q for q in bpts if round(q[0], 3) in _xj and abs(abs(q[1]) - hd) < 1e-6]
+                    _b2 = [q for q in bpts if not (round(q[0], 3) in _xj and abs(abs(q[1]) - hd) < 1e-6)]
                     if _b1:
                         f += bracket_set(_b1, z1, z1 + bh, proj=_proj * 1.10,
                                          mode='zt', style='xiegong', chong=True)
@@ -3025,8 +3041,8 @@ def build_dian(p):
                     for _bi in _xj_bays:
                         if 0 <= int(_bi) < len(_mid_all):
                             _xj.add(round(_mid_all[int(_bi)], 3))
-                    _b1 = [q for q in bpts if round(q[0], 3) in _xj]
-                    _b2 = [q for q in bpts if round(q[0], 3) not in _xj]
+                    _b1 = [q for q in bpts if round(q[0], 3) in _xj and abs(abs(q[1]) - hd) < 1e-6]
+                    _b2 = [q for q in bpts if not (round(q[0], 3) in _xj and abs(abs(q[1]) - hd) < 1e-6)]
                     if _b1:
                         f += bracket_set(_b1, z1, z1 + bh, proj=_proj * 1.08,
                                          mode='zt', style='xiegong', chong=_chong)

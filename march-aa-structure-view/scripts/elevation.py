@@ -105,8 +105,9 @@ def main():
             _gc = P(_gx, -(_z0 + _z1) / 2)
             dr.text((_gc[0] + 10, _gc[1] - 96), '金柱×4（墙后）', font=PK.F(30), fill=ACCENT)
         PK.header(dr, W, a.title or job.get('title',''), a.sub)
+        _win_txt = '门窗' if a.view == 'front' else '山墙'
         LAB=[('正脊','正脊'),('屋面','屋面'),('额枋','额枋'),('斗拱','斗栱'),
-             ('柱身','柱'),('门窗','门窗'),('台基','台基')]
+             ('柱身','柱'),('门窗',_win_txt),('台基','台基')]
         items=[]
         for pn,txt in LAB:
             if pn in _parts:

@@ -61,7 +61,7 @@ def notes(dr, x, y, lines, col=INK2, fs=None):
     for i, s in enumerate(lines):
         dr.text((x, y + i*46), s, font=_f, fill=col)
 
-def logo(sheet, dr, W, H, right=64, bottom=64, scale_text='1:50'):
+def logo(sheet, dr, W, H, right=64, bottom=64, scale_text='约 1:50'):
     mk=Path('assets/brand/mark.png')
     if mk.exists():
         lg=Image.open(mk).convert('RGBA')
